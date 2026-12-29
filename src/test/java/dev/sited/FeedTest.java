@@ -43,6 +43,10 @@ public class FeedTest
             assertEquals("Dragon impling", rows[0].title());
             assertEquals(420, rows[0].world);
             assertEquals("E of Draynor bank", rows[0].location());
+            CompletableFuture<Boolean> unchanged = new CompletableFuture<>();
+            SwingUtilities.invokeAndWait(() -> second.poll(ignored -> unchanged.complete(false),
+                () -> unchanged.complete(true)));
+            assertTrue(unchanged.get(7, TimeUnit.SECONDS));
             SwingUtilities.invokeAndWait(() -> second.share(dragon, again::complete));
             assertEquals(Integer.valueOf(200), again.get(7, TimeUnit.SECONDS));
         }

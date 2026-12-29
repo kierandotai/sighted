@@ -34,7 +34,16 @@ export class Sightings extends DurableObject {
     for (const { name, updated } of this.sql.exec('SELECT name,updated FROM catalog')) {
       status[name] = { updated, fresh: Date.now() - updated <= sources[name].maxAge }
     }
+    const last = this.sql.exec("SELECT value FROM state WHERE key='scheduled'").toArray()[0]
+    status.scheduled = last ? Number(last.value) : null
     return status
+  }
+
+  async scheduledRefresh() {
+    const status = await this.refresh()
+    if (!status.worlds?.fresh || !status.prices?.fresh || Object.keys(status.errors).length)
+      throw new Error('Sighted catalogue refresh failed')
+    this.sql.exec("INSERT OR REPLACE INTO state VALUES ('scheduled', ?)", String(Date.now()))
   }
 
   async refresh() {
@@ -76,6 +85,8 @@ export class Sightings extends DurableObject {
   }
 
   list() { return this.board.list(Date.now()) }
+
+  snapshot(previous) { return this.board.snapshot(Date.now(), previous) }
 
   async write(data, network, flag) {
     if (this.env.WRITES_PAUSED !== 'false') return 503
@@ -133,7 +144,7 @@ function network(ip) {
 
 export default {
   async scheduled(event, env) {
-    await env.FEED.getByName('community').refresh()
+    await env.FEED.getByName('community').scheduledRefresh()
   },
 
   async fetch(request, env) {
@@ -153,14 +164,18 @@ export default {
     const board = env.FEED.getByName('community')
     if (stream) return board.fetch('https://board/live', { headers: { Upgrade: 'websocket', 'X-Network': peer } })
     if (health) {
-      const state = await board.refresh()
+      const state = await board.info()
       return json(state.worlds?.fresh && state.prices?.fresh ? 200 : 503, state)
     }
+    if (html) return new Response(page(await board.list(), places), {
+      headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' }
+    })
     if (!write) {
-      const rows = await board.list()
-      return html ? new Response(page(rows, places), {
-        headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' }
-      }) : json(200, rows)
+      const previous = request.headers.get('If-None-Match')
+      const { tag, rows } = await board.snapshot(previous?.length === 40 ? previous : null)
+      const responseHeaders = { ...headers, ETag: tag }
+      return rows === null ? new Response(null, { status: 304, headers: responseHeaders }) :
+        Response.json(rows, { headers: responseHeaders })
     }
     if (env.WRITES_PAUSED !== 'false') return json(503)
     if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json' || request.headers.has('Content-Encoding')) return json(415)

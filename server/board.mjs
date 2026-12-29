@@ -21,10 +21,29 @@ export class Board {
       })
   }
 
+  // Weak validators ignore elapsed time. The client keeps ageing its existing rows.
+  snapshot(now, previous) {
+    if (!this.version || now >= this.nextExpiry) {
+      // Reconstruct the same validator across Durable Object hibernation. Reports are immutable.
+      // For a fixed newest report, the older visible set can only shrink.
+      const { newest, n, next } = this.sql.exec(`SELECT count(*) n, min(expires) AS next,
+        (SELECT id FROM reports WHERE hidden = 0 AND expires > ? ORDER BY seen DESC, rowid DESC LIMIT 1) newest
+        FROM reports WHERE hidden = 0 AND expires > ?`, now, now).one()
+      const key = newest ? newest.replaceAll('-', '') : '0'.repeat(32)
+      this.version = 'W/"' + key + '-' + String(n).padStart(3, '0') + '"'
+      this.nextExpiry = next ?? Infinity
+    }
+    const tag = this.version
+    return { tag, rows: previous === tag ? null : this.list(now) }
+  }
+
   post(input, peer, now, worlds, prices) {
     if (!valid(input, this.places)) return 400
     const { report, status } = checked(input, worlds, prices)
     if (status) return status
+    // A penalty only lasts while both independently suppressed reports are still active.
+    const hidden = this.sql.exec('SELECT count(*) n FROM reports WHERE author = ? AND hidden = 1 AND expires > ?', peer, now).one().n
+    if (hidden >= 2) return 429
     const target = keyOf(report)
     const prior = this.sql.exec('SELECT hidden FROM reports WHERE target = ? AND expires > ?', target, now).toArray()[0]
     if (prior) return prior.hidden ? 429 : 200
@@ -36,6 +55,7 @@ export class Board {
     this.sql.exec('INSERT INTO writes VALUES (?,?)', peer, now)
     this.sql.exec('INSERT OR REPLACE INTO reports (id,target,body,author,seen,expires) VALUES (?,?,?,?,?,?)',
       crypto.randomUUID(), target, JSON.stringify(report), peer, now, now + lifetime(report))
+    this.version = null
     return 201
   }
 
@@ -47,6 +67,7 @@ export class Board {
     this.sql.exec('INSERT OR IGNORE INTO flags VALUES (?,?,?)', id, peer, now)
     if (this.sql.exec('SELECT count(*) n FROM flags WHERE id = ?', id).one().n < 3) return 202
     this.sql.exec('UPDATE reports SET hidden = 1 WHERE id = ?', id)
+    this.version = null
     return 200
   }
 

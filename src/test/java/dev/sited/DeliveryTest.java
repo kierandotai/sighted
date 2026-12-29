@@ -11,8 +11,10 @@ public class DeliveryTest implements Delivery.Source
     private Consumer<Sighting[]> push;
     private Consumer<Sighting[]> reply;
     private Runnable disconnect;
+    private Runnable same;
+    private int unchanged;
     private final Sighting[] empty = new Sighting[0];
-    private final Delivery delivery = new Delivery(this, rows -> received++);
+    private final Delivery delivery = new Delivery(this, rows -> received++, () -> unchanged++);
 
     @Override public boolean live() { return live; }
     @Override public void listen(Consumer<Sighting[]> receive, Runnable lost)
@@ -21,7 +23,7 @@ public class DeliveryTest implements Delivery.Source
         push = receive;
         disconnect = lost;
     }
-    @Override public void read(Consumer<Sighting[]> done) { polls++; reply = done; }
+    @Override public void poll(Consumer<Sighting[]> done, Runnable onSame) { polls++; reply = done; same = onSame; }
     @Override public void stop() { stops++; }
 
     @Test
@@ -104,5 +106,38 @@ public class DeliveryTest implements Delivery.Source
         }
         assertTrue(polls <= 9);
         assertTrue(polls >= 7);
+    }
+
+    @Test
+    public void unchangedSnapshotsDoNotRestartAgesOrResolveItemsAgain()
+    {
+        live = false;
+        delivery.tick(0, true, false);
+        reply.accept(new Sighting[]{ChatAlerts.example()});
+        delivery.tick(8000, true, false);
+        same.run();
+        assertEquals(1, received);
+        assertEquals(1, unchanged);
+        delivery.tick(15999, true, false);
+        assertEquals(2, polls);
+        delivery.tick(16000, true, false);
+        assertEquals(3, polls);
+        delivery.stop();
+        same.run();
+        assertEquals(1, unchanged);
+    }
+
+    @Test
+    public void stableConnectionClearsBackoffAndLateEventsAreIgnored()
+    {
+        long now = SitedPanel.now();
+        delivery.tick(now, true, false);
+        disconnect.run();
+        delivery.tick(now + 15000, true, false);
+        push.accept(empty);
+        delivery.tick(now + 80000, true, false);
+        disconnect.run();
+        delivery.tick(SitedPanel.now() + 15000, true, false);
+        assertEquals(3, streams);
     }
 }

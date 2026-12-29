@@ -62,3 +62,9 @@ tasks.register('preview', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'dev.sited.Preview'
 }
+
+tasks.register('workerSmoke', JavaExec) {
+    dependsOn clientJar, testClasses
+    classpath = files(clientJar, sourceSets.test.output, configurations.testRuntimeClasspath)
+    mainClass = 'dev.sited.WorkerSmoke'
+}

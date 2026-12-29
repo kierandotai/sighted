@@ -8,9 +8,10 @@ const places = new Set(readFileSync(new URL('../src/main/resources/dev/sited/pla
 
 export function createFeed(now = () => performance.now()) {
   const rows = new Map()
+  let version = null
   const writers = new Map()
   function prune(t) {
-    for (const [key, row] of rows) if (row.until <= t) rows.delete(key)
+    for (const [key, row] of rows) if (row.until <= t) { rows.delete(key); version = null }
     for (const [ip, limit] of writers) if (limit.until <= t) writers.delete(ip)
   }
   const timer = setInterval(() => prune(now()), 10000)
@@ -25,6 +26,12 @@ export function createFeed(now = () => performance.now()) {
     if (req.method === 'GET') {
       const t = now()
       prune(t)
+      version ??= 'W/"' + crypto.randomUUID() + '"'
+      res.setHeader('ETag', version)
+      if (req.headers['if-none-match'] === version) {
+        res.writeHead(304, { 'Cache-Control': 'no-store' })
+        return res.end()
+      }
       return send(200, [...rows.values()].reverse().map(row => ({
         ...row.report, ageMs: Math.floor(t - row.seen)
       })))
@@ -56,6 +63,7 @@ export function createFeed(now = () => performance.now()) {
     const previous = rows.get(key)
     if (previous && t - previous.seen < duplicateWindow) return send(200, { duplicate: true })
     rows.delete(key)
+    version = null
     rows.set(key, { report, seen: t, until: t + lifetime(report) })
     if (rows.size > maxRows) rows.delete(rows.keys().next().value)
     send(201, { duplicate: false })

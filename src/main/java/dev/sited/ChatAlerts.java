@@ -52,6 +52,12 @@ public final class ChatAlerts
         posted.clear();
     }
 
+    void unchanged(Sighting[] cached, int world, Mode mode)
+    {
+        // After logout a 304 can be our first snapshot. Restore the quiet baseline once.
+        if (previous == null && cached != null) accept(cached, world, mode);
+    }
+
     void posted(Sighting row)
     {
         // An older GET can finish between the click and the POST response.

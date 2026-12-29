@@ -27,7 +27,8 @@ final class Feed implements Delivery.Source
     private final Gson gson;
     private final HttpUrl url;
     private final boolean live;
-    private boolean confirmed;
+    private String validator;
+    private long readGeneration;
     private WebSocket socket;
 
     Feed(OkHttpClient base, Gson gson, String origin)
@@ -48,19 +49,43 @@ final class Feed implements Delivery.Source
 
     public boolean live() { return live; }
 
-    public void read(Consumer<Sighting[]> done)
+    private static final class Snapshot
     {
-        execute(new Request.Builder().url(url).header("Cache-Control", "no-cache").build(), response -> {
+        final Sighting[] rows;
+        final String tag;
+
+        Snapshot(Sighting[] rows, String tag)
+        {
+            this.rows = rows;
+            this.tag = tag;
+        }
+    }
+
+    void read(Consumer<Sighting[]> done)
+    {
+        validator = null;
+        poll(done, () -> done.accept(null));
+    }
+
+    public void poll(Consumer<Sighting[]> done, Runnable unchanged)
+    {
+        long current = ++readGeneration;
+        String previous = validator;
+        Request.Builder request = new Request.Builder().url(url).header("Cache-Control", "no-cache");
+        if (previous != null) request.header("If-None-Match", previous);
+        execute(request.build(), response -> {
+            String tag = response.header("ETag");
+            if (response.code() == 304 && previous != null && previous.equals(tag))
+                return new Snapshot(null, previous);
             if (response.code() != 200 || response.body().source().request(32769)) return null;
-            return decode(response.body().string());
-        }, rows -> {
-            if (rows != null && !confirmed)
-            {
-                confirmed = true;
-                org.slf4j.LoggerFactory.getLogger(Feed.class).info("Sighted received first feed response ({})",
-                    live() ? "live" : "custom");
-            }
-            done.accept(rows);
+            Sighting[] rows = decode(response.body().string());
+            if (rows == null) return null;
+            return new Snapshot(rows, tag != null && tag.matches("W/\"[a-f0-9-]{36}\"") ? tag : null);
+        }, snapshot -> {
+            if (current != readGeneration) return;
+            validator = snapshot == null ? null : snapshot.tag;
+            if (snapshot != null && snapshot.rows == null) unchanged.run();
+            else done.accept(snapshot == null ? null : snapshot.rows);
         });
     }
 
@@ -89,7 +114,9 @@ final class Feed implements Delivery.Source
                 Sighting[] rows = decode(text);
                 if (rows == null) { failed(source); return; }
                 SwingUtilities.invokeLater(() -> {
-                    if (socket == source) receive.accept(rows);
+                    if (socket != source) return;
+                    validator = null;
+                    receive.accept(rows);
                 });
             }
 
@@ -111,6 +138,7 @@ final class Feed implements Delivery.Source
 
     public void stop()
     {
+        readGeneration++;
         WebSocket previous = socket;
         socket = null;
         if (previous != null) previous.cancel();
@@ -164,6 +192,7 @@ final class Feed implements Delivery.Source
     void close()
     {
         stop();
+        validator = null;
         for (Call call : active) call.cancel();
         active.clear();
     }

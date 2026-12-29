@@ -10,13 +10,15 @@ final class Delivery
     {
         boolean live();
         void listen(Consumer<Sighting[]> receive, Runnable lost);
-        void read(Consumer<Sighting[]> done);
+        void poll(Consumer<Sighting[]> done, Runnable unchanged);
         void stop();
     }
 
     private final Source source;
     private final Consumer<Sighting[]> receive;
+    private final Runnable unchanged;
     private boolean connecting;
+    private long stableAt;
     private boolean streaming;
     private boolean pending;
     private long timeout;
@@ -27,10 +29,11 @@ final class Delivery
     private int disconnects;
     private int empty;
 
-    Delivery(Source source, Consumer<Sighting[]> receive)
+    Delivery(Source source, Consumer<Sighting[]> receive, Runnable unchanged)
     {
         this.source = source;
         this.receive = receive;
+        this.unchanged = unchanged;
     }
 
     boolean streaming() { return streaming; }
@@ -58,7 +61,6 @@ final class Delivery
         source.stop();
         streaming = connecting = false;
         retry = now + delay(disconnects++);
-        poll = 0;
     }
 
     void tick(long now, boolean watching, boolean manual)
@@ -68,6 +70,7 @@ final class Delivery
             if (streaming || connecting || (pending && !manual)) stop();
             if (!manual) return;
         }
+        if (streaming && now >= stableAt) disconnects = 0;
         if (streaming || pending) return;
         if (connecting)
         {
@@ -79,10 +82,12 @@ final class Delivery
         {
             connecting = true;
             timeout = now + 7000;
+            stableAt = now + 60000;
             source.listen(rows -> {
                 if (current != generation) return;
                 connecting = false;
                 streaming = true;
+                poll = 0;
                 failures = empty = 0;
                 receive.accept(rows);
             }, () -> {
@@ -92,7 +97,7 @@ final class Delivery
         }
         if (!manual && now < poll) return;
         pending = true;
-        source.read(rows -> {
+        source.poll(rows -> {
             if (current != generation) return;
             pending = false;
             if (rows == null) poll = now + delay(failures++);
@@ -100,9 +105,21 @@ final class Delivery
             {
                 failures = 0;
                 empty = rows.length == 0 ? Math.min(3, empty + 1) : 0;
-                poll = now + (empty == 0 ? 8000 : 10000L << (empty - 1));
+                poll = now + interval();
             }
             receive.accept(rows);
+        }, () -> {
+            if (current != generation) return;
+            pending = false;
+            failures = 0;
+            if (empty > 0) empty = Math.min(3, empty + 1);
+            poll = now + interval();
+            unchanged.run();
         });
+    }
+
+    private long interval()
+    {
+        return empty == 0 ? 8000 : 10000L << (empty - 1);
     }
 }

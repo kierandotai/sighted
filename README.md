@@ -19,7 +19,7 @@ New reports follow **Chat alerts**. The **Sighting banner** setting offers **Ani
 
 **Live** means Sighted has a read-only connection to the community feed. **Polling** indicates HTTP fallback. **Custom** indicates a separate server. **Offline** means the latest fallback read failed. **Paused** appears while signed out.
 
-Right-click a misleading entry in the community panel and select **Flag misleading report**. Only the report ID is submitted. Three distinct networks can hide a listing for the rest of its original lifetime. Repeated votes and votes from the reporting network do not count. People sharing an internet connection can share limits. The panel still lists eligible sightings when a burst of messages is condensed in chat. Sighted shows at most three detailed alerts and one summary per ten-second window.
+Right-click a misleading entry in the community panel and select **Flag misleading report**. Only the report ID is submitted. Three distinct networks can hide a listing for the rest of its original lifetime. Repeated votes and votes from the reporting network do not count. If two or more reports from the same network are hidden at once, new submissions from that network pause until fewer than two remain hidden. This can affect people sharing an internet connection for up to five minutes. The panel still lists eligible sightings when a burst of messages is condensed in chat. Sighted shows at most three detailed alerts and one summary per ten-second window.
 
 ## Pet info
 
@@ -51,7 +51,7 @@ The local build uses JDK 17 and targets Java 11 bytecode against RuneLite’s la
 - Players, followers, inventory items, maze implings, instances, Wilderness and special worlds are excluded. Use ordinary members, free or skill-total worlds. Sighted supports the main surface map and upper floors. Underground and other outlying map areas are excluded.
 - On the ground floor the nearest of 59 landmarks within 64 tiles is shown, with a direction beyond 12 tiles. Elsewhere a tilde marks the centre of a 32-by-32 tile square. F1–F3 indicate upper floors.
 - The public feed keeps up to 100 active entries. The same target, world and area cannot refresh a listing until it expires. Two nearby implings of the same type may be combined.
-- While signed in, the stream runs with the board visible or chat alerts enabled. If it disconnects, the client retries with increasing delays. HTTP fallback polls every eight seconds with active reports, then every 10, 20 and 40 seconds on empty results. Repeated failures slow retries to about two minutes. Old reports expire locally. Failed writes are never replayed.
+- While signed in, the stream runs with the board visible or chat alerts enabled. If it disconnects, the client retries with increasing delays. HTTP fallback polls every eight seconds with active reports, then every 10, 20 and 40 seconds on empty results. The community server skips the response body when nothing has changed. Repeated failures slow retries to about two minutes. Old reports expire locally. Failed writes are never replayed.
 
 ## Privacy and hosting
 

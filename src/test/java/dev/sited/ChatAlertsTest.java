@@ -55,6 +55,24 @@ public class ChatAlertsTest
     }
 
     @Test
+    public void unchangedFirstPollAfterLoginDoesNotSwallowTheNextAlert()
+    {
+        Sighting old = row("lucky", 420), fresh = row("dragon", 330);
+        for (Sighting[] cached : new Sighting[][]{ {}, {old} })
+        {
+            lines.clear();
+            banners.clear();
+            alerts.reset();
+            alerts.unchanged(cached, 420, ChatAlerts.Mode.ALL_WORLDS);
+            assertTrue(lines.isEmpty());
+            alerts.accept(cached.length == 0 ? new Sighting[]{fresh} : new Sighting[]{fresh, old},
+                420, ChatAlerts.Mode.ALL_WORLDS);
+            assertEquals(1, lines.size());
+            assertEquals(List.of("dragon/330/0"), banners);
+        }
+    }
+
+    @Test
     public void filtersAndLimitsBursts()
     {
         alerts.accept(new Sighting[0], 420, ChatAlerts.Mode.MY_WORLD);

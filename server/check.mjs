@@ -16,7 +16,15 @@ async function get(path) {
 const health = await get('/health')
 assert.ok(health.worlds?.fresh && health.prices?.fresh)
 assert.equal(health.writesPaused, process.argv.includes('--paused'))
-assert.ok(Array.isArray(await get('/v1/sightings')))
+if (health.scheduled == null && process.argv.includes('--bootstrap')) {
+  console.warn('Awaiting the first scheduled refresh after deployment')
+} else {
+  assert.ok(health.scheduled > Date.now() - 25 * 60000, 'Scheduled refresh overdue')
+}
+const snapshot = await fetch(origin + '/v1/sightings', { redirect: 'error', signal: AbortSignal.timeout(12000) })
+assert.equal(snapshot.status, 200)
+assert.ok(Array.isArray(await snapshot.json()))
+assert.ok(snapshot.headers.get('etag'), 'Missing feed validator')
 const socket = new WebSocket(origin.replace('https:', 'wss:') + '/v1/live')
 try {
   const data = await new Promise((resolve, reject) => {

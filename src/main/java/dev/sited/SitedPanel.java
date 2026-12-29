@@ -146,7 +146,7 @@ final class SitedPanel extends PluginPanel
         alerts.reset();
         feed = next;
         if (delivery != null) delivery.stop();
-        delivery = next == null ? null : new Delivery(next, this::receive);
+        delivery = next == null ? null : new Delivery(next, this::receive, this::unchanged);
         sequence++;
         offline = requested = false;
         rows = null;
@@ -232,6 +232,16 @@ final class SitedPanel extends PluginPanel
     {
         if (mode == ChatAlerts.Mode.OFF || world.getAsInt() <= 0) alerts.reset();
         if (delivery != null) delivery.tick(now(), watching(), requested);
+        update();
+    }
+
+    private void unchanged()
+    {
+        // Keep the original sample time so 304 responses cannot extend a sighting.
+        offline = false;
+        alerts.unchanged(rows, world.getAsInt(), mode);
+        if (requested && rows != null) showRecent();
+        requested = false;
         update();
     }
 

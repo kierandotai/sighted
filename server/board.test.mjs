@@ -101,3 +101,35 @@ test('a single network cannot flag more than five reports per minute', t => {
   assert.equal(board.flag(rows[5].id, 'visitor', 1), 429)
   assert.equal(board.flag(rows[5].id, 'visitor', 60001), 202)
 })
+
+test('conditional reads avoid scanning the board and invalidate on every visible change', t => {
+  const { board, post } = setup(t)
+  const empty = board.snapshot(0)
+  assert.deepEqual(empty.rows, [])
+  assert.equal(board.snapshot(1, empty.tag).rows, null)
+  assert.equal(post(loot), 201)
+  const first = board.snapshot(2, empty.tag)
+  assert.equal(first.rows.length, 1)
+  assert.equal(first.tag.length, 40)
+  const reloaded = new Board(board.sql, board.places)
+  assert.equal(reloaded.snapshot(9000, first.tag).rows, null)
+  assert.equal(board.snapshot(9999, first.tag).rows, null)
+  const expired = board.snapshot(10000, first.tag)
+  assert.deepEqual(expired.rows, [])
+  assert.equal(post(report, 'b', 11000), 201)
+  const second = board.snapshot(11001, expired.tag)
+  for (const network of ['c','d','e']) board.flag(second.rows[0].id, network, 11002)
+  assert.deepEqual(board.snapshot(11003, second.tag).rows, [])
+})
+
+test('two suppressed reports pause the author until the first expires', t => {
+  const { board, post } = setup(t)
+  for (const [entry,now] of [[report, 0], [loot, 5000]]) {
+    assert.equal(post(entry, 'a', now), 201)
+    const [{ id }] = board.list(now)
+    for (const peer of ['b','c','d']) board.flag(id, peer, now)
+  }
+  const other = { ...report, area: 'draynor' }
+  assert.equal(post(other, 'a', 10000), 429)
+  assert.equal(post(other, 'a', 15000), 201)
+})
