@@ -1,0 +1,12 @@
+.gradle/
+build/
+out/
+.idea/
+*.iml
+*.class
+.DS_Store
+.wrangler/
+/*-Playtest.zip
+/submission/
+/wrangler.jsonc
+/docs/arena.md

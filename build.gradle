@@ -1,0 +1,64 @@
+import java.nio.file.Files
+
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenLocal()
+    maven {
+        url = 'https://repo.runelite.net'
+        content { includeGroupByRegex("net\\.runelite.*") }
+    }
+    mavenCentral()
+}
+
+group = 'dev.sited'
+def runeLiteVersion = 'latest.release'
+
+dependencies {
+    compileOnly "net.runelite:client:$runeLiteVersion"
+    testImplementation "net.runelite:client:$runeLiteVersion"
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:4.11.0'
+    testRuntimeOnly "net.runelite:jshell:$runeLiteVersion"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs.add('-Werror')
+    options.release.set(11)
+}
+
+def clientJar = tasks.register('clientJar', Jar) {
+    archiveClassifier = 'client'
+    from sourceSets.main.output
+    from(sourceSets.test.output) { include 'dev/sited/DevClient.class' }
+}
+
+// Test against the packaged plugin, including the same resources used in game.
+tasks.named('test', Test) {
+    classpath = files(clientJar, sourceSets.test.output, configurations.testRuntimeClasspath)
+}
+
+tasks.register('run', JavaExec) {
+    dependsOn clientJar
+    classpath = configurations.testRuntimeClasspath
+    mainClass = 'dev.sited.DevClient'
+    jvmArgs '-ea'
+    args '--developer-mode'
+    // RuneLite loads menu classes lazily. A running session must survive a parallel clean build.
+    doFirst {
+        def sessions = file('.gradle/sited-sessions').toPath()
+        Files.createDirectories(sessions)
+        def jar = sessions.resolve("sited-${UUID.randomUUID()}.jar")
+        Files.copy(clientJar.get().archiveFile.get().asFile.toPath(), jar)
+        classpath = files(jar.toFile(), configurations.testRuntimeClasspath)
+        logger.lifecycle("Sighted session {}", jar.fileName)
+    }
+}
+
+tasks.register('preview', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.sited.Preview'
+}
