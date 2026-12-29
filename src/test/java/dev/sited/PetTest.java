@@ -15,29 +15,38 @@ import static org.mockito.Mockito.*;
 
 public class PetTest
 {
-    private final PetInfo pet = new PetInfo(NpcID.KRAKEN_PET, "Kraken", "Example", null, 0, false);
+    private final PetInfo pet = new PetInfo(NpcID.KRAKEN_PET, "Kraken");
 
     @Test
-    public void catalogueDoesNotInferAttemptsFromDropOdds()
+    public void catalogueProvidesMethodsOddsAndCosmeticForms()
     {
         assertTrue(PetInfo.known(NpcID.KRAKEN_PET));
         assertFalse(PetInfo.known(NpcID.SLAYER_KRAKEN_BOSS));
         assertEquals("1 in 3,000", pet.guide.odds);
-        assertEquals(0, pet.attempts);
+        assertSame(new PetInfo(8729, "Youngllef").guide, new PetInfo(8737, "Youngllef").guide);
+        assertEquals("Rate unconfirmed", new PetInfo(-1, "New pet").guide.odds);
     }
 
     @Test
-    public void cardShowsOnlyEarnedAttempts() throws Exception
+    public void cardWorksOfflineWithoutCountOrSharingControls() throws Exception
     {
         javax.swing.SwingUtilities.invokeAndWait(() -> {
-            PetCard card = new PetCard(pet.online(false, true), () -> {}, ignored -> fail());
-            assertTrue(visibleText(card).contains("Unknown"));
-            assertFalse(visibleText(card).contains("123"));
-            assertFalse(visibleText(card).contains("HiScores"));
-            card.showReport(1273);
-            assertTrue(visibleText(card).contains("1,273"));
-            assertFalse(visibleText(card).contains("Unknown"));
-            assertFalse(visibleText(card).contains("Only the owner"));
+            SitedPanel panel = new SitedPanel(() -> 330);
+            panel.showPet(pet);
+            PetCard card = (PetCard) panel.getComponent(0);
+            String text = visibleText(card);
+            assertTrue(text.contains("Kraken"));
+            assertTrue(text.contains("Slayer task"));
+            assertTrue(text.contains("1 in 3,000"));
+            assertTrue(text.contains("Open OSRS Wiki"));
+            assertFalse(text.contains("Attempts"));
+            assertFalse(text.contains("Unknown"));
+            assertFalse(text.contains("Share"));
+            assertFalse(text.contains("lookup"));
+            for (java.awt.Component child : card.getComponents())
+                if (child instanceof javax.swing.JButton && "Back to sightings".equals(((javax.swing.JButton) child).getText()))
+                    ((javax.swing.JButton) child).doClick();
+            assertNull(card.getParent());
         });
     }
 
@@ -54,65 +63,12 @@ public class PetTest
     }
 
     @Test
-    public void lookupMatchesCosmeticFormsButSeparatesOtherPetsAndOwners()
-    {
-        String id = PetSharing.id("Test Name", 8729);
-        assertEquals(id, PetSharing.id("test_name", 8737));
-        assertNotEquals(id, PetSharing.id("other", 8737));
-        assertNotEquals(id, PetSharing.id("Test Name", pet.id));
-        String lookup = new com.google.gson.Gson().toJson(PetSharing.lookup(pet));
-        assertFalse(lookup.contains("Example"));
-        assertFalse(lookup.contains("token"));
-        assertFalse(lookup.contains("count"));
-    }
-
-    @Test
-    public void viewerOptInAndMissingOrUnavailableRecordAreDistinct() throws Exception
-    {
-        javax.swing.SwingUtilities.invokeAndWait(() -> {
-            List<PetCard.Action> events = new ArrayList<>();
-            PetCard disabled = new PetCard(pet, () -> {}, events::add);
-            assertTrue(visibleText(disabled).contains("Enable pet lookup"));
-            assertFalse(visibleText(disabled).contains("Share on Sighted"));
-            for (java.awt.Component child : disabled.getComponents())
-                if (child instanceof javax.swing.JButton && "Enable pet lookup".equals(((javax.swing.JButton) child).getText()))
-                    ((javax.swing.JButton) child).doClick();
-            assertEquals(List.of(PetCard.Action.ENABLE), events);
-            PetCard active = new PetCard(pet.online(false, true), () -> {}, events::add);
-            active.showReport(0);
-            assertTrue(visibleText(active).contains("No shared count"));
-            active.showReport(-1);
-            assertTrue(visibleText(active).contains("Lookup unavailable"));
-            assertFalse(visibleText(active).contains("No shared count"));
-        });
-    }
-
-    @Test
-    public void lateReplyCannotChangeAnotherCard() throws Exception
-    {
-        javax.swing.SwingUtilities.invokeAndWait(() -> {
-            SitedPanel panel = new SitedPanel(() -> 330);
-            PetInfo now = pet.online(false, true);
-            panel.showPet(now, ignored -> fail());
-            PetCard card = (PetCard) panel.getComponent(0);
-            panel.report(pet, 456);
-            assertFalse(visibleText(card).contains("456"));
-            panel.report(now, 123);
-            assertTrue(visibleText(card).contains("123"));
-            assertTrue(visibleText(card).contains("Unverified"));
-        });
-    }
-
-    @Test
     @SuppressWarnings("unchecked")
     public void otherPlayersPetHasNoNativeMenuAndCannotBeShared()
     {
         Client client = mock(Client.class);
         NPC npc = mock(NPC.class);
-        Player owner = mock(Player.class);
-        when(owner.getName()).thenReturn("Example");
         when(npc.getId()).thenReturn(NpcID.KRAKEN_PET);
-        when(npc.getInteracting()).thenReturn(owner);
         when(npc.getName()).thenReturn("Kraken");
         when(npc.getConvexHull()).thenReturn(new Rectangle(10, 10, 20, 20));
         WorldView view = mock(WorldView.class);
@@ -140,8 +96,9 @@ public class PetTest
         ArgumentCaptor<Consumer<MenuEntry>> action = ArgumentCaptor.forClass(Consumer.class);
         verify(added).onClick(action.capture());
         action.getValue().accept(added);
-        assertEquals("Example", cards.get(0).owner);
-        assertEquals(0, cards.get(0).attempts);
+        assertEquals("Kraken", cards.get(0).name);
+        assertEquals("1 in 3,000", cards.get(0).guide.odds);
+        verify(npc, never()).getInteracting();
         when(walk.getType()).thenReturn(MenuAction.EXAMINE_NPC);
         when(walk.getNpc()).thenReturn(npc);
         new SightingMenu(client, report -> fail()).addEntries(opened);

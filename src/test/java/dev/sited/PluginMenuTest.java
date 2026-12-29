@@ -40,26 +40,6 @@ public class PluginMenuTest
     @InjectMocks private SitedPlugin plugin;
 
     @Test
-    public void publicChatCannotSetACount() throws Exception
-    {
-        net.runelite.api.events.ChatMessage message = new net.runelite.api.events.ChatMessage();
-        message.setType(net.runelite.api.ChatMessageType.PUBLICCHAT);
-        message.setName("Example");
-        message.setMessage("pet 1273");
-        SwingUtilities.invokeAndWait(plugin::startUp);
-        try
-        {
-            plugin.onChatMessage(message);
-            verifyNoInteractions(chat);
-            verify(config, never()).server();
-        }
-        finally
-        {
-            SwingUtilities.invokeAndWait(plugin::shutDown);
-        }
-    }
-
-    @Test
     public void previewWorksWithoutJoiningTheFeed() throws Exception
     {
         when(config.banner()).thenReturn(SitedConfig.Banner.ANIMATED);

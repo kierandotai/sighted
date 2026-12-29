@@ -46,7 +46,6 @@ final class SitedPanel extends PluginPanel
     private final JLabel sourceLabel = new JLabel();
     private final Board board = new Board();
     private final JPanel top = new JPanel(new BorderLayout(0, 10));
-    private volatile PetInfo inspected;
     private PetCard card;
     private final Timer clock = new Timer(1000, e -> tick());
     private Feed feed;
@@ -261,11 +260,10 @@ final class SitedPanel extends PluginPanel
         if (shown == 0) chat.accept("Nothing recent. Try Test sighting on a tree for a private sample.");
     }
 
-    void showPet(PetInfo info, Consumer<PetCard.Action> action)
+    void showPet(PetInfo info)
     {
         if (card != null) remove(card);
-        inspected = info;
-        card = new PetCard(info, this::hidePet, action);
+        card = new PetCard(info, this::hidePet);
         remove(board);
         remove(top);
         add(card, BorderLayout.CENTER);
@@ -273,22 +271,9 @@ final class SitedPanel extends PluginPanel
         refreshLayout();
     }
 
-    PetInfo activePet() { return inspected; }
-
-    void report(PetInfo info, int count)
-    {
-        if (info == inspected && card != null && !info.own)
-        {
-            card.showReport(count);
-            if (count > 0 && card.isShowing()) chat.accept(info.countMessage(count));
-            refreshLayout();
-        }
-    }
-
     void hidePet()
     {
         if (card == null) return;
-        inspected = null;
         remove(card);
         card = null;
         add(top, BorderLayout.NORTH);

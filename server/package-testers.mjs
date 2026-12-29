@@ -31,15 +31,8 @@ To report in RuneLite
    at least 10,000 gp and choose Share sighting. Friends can use ::sightedfeed from any world.
    Select All worlds in the Sighted sidebar to see other worlds. Chat filters are separate.
    The Sighting banner setting lets you choose Animated, Static or Off for incoming chat alerts.
-8. Right-click your follower and select Pet info. Use Enter count to record the number
-   at the drop privately. Sighted can also capture supported new drops from game messages.
-   Use Share on Sighted and confirm to make that pet’s count public for 30 days.
-   Stop sharing removes the public copy. Remove it before changing names or editing.
-9. Right-click another player’s pet, choose Pet info and enable pet lookup once.
-   You can now see shared counts without a party or any chat. Counts are unverified.
-   Sighted sees your IP and a hash of the name and pet. Anyone knowing both can look it up.
-   Publishing adds your saved count and a removal key. These requests go to Sighted
-   independently of the feed. Disable Look up pet counts to stop future lookups.
+8. Right-click a pet and choose Pet info to see its name, how to obtain it and the drop odds.
+   This works offline. Open OSRS Wiki opens the pet entry in your browser.
 
 The feed is public. The server sees your IP. Reports reveal a world, target and approximate
 location. Reports expire after 90 seconds for implings, five minutes for stars and at most

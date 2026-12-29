@@ -70,18 +70,6 @@ final class Feed
         execute(new Request.Builder().url(url).post(body).build(), Response::code, done);
     }
 
-    // Only the dedicated Sighted connection calls this. Management keys never go to custom feed servers.
-    void pet(PetSharing.Request request, Consumer<Integer> done)
-    {
-        RequestBody body = RequestBody.create(JSON, gson.toJson(request));
-        execute(new Request.Builder().url(url.resolve("/v1/pets")).post(body).build(), response -> {
-            if (response.code() == 409) return -1;
-            if (response.code() != 200 || response.body().source().request(12)) return null;
-            String value = response.body().string();
-            return value.matches("0|[1-9][0-9]{0,8}") ? Integer.valueOf(value) : null;
-        }, done);
-    }
-
     private interface Decoder<T> { T decode(Response response) throws IOException; }
 
     private <T> void execute(Request request, Decoder<T> decoder, Consumer<T> done)

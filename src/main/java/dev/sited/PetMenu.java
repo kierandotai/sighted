@@ -4,14 +4,12 @@ import java.awt.Shape;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
-import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
-import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.WorldView;
 import net.runelite.api.events.MenuOpened;
@@ -61,12 +59,6 @@ final class PetMenu
         return def != null && def.isFollower();
     }
 
-    static String owner(Client client, NPC npc)
-    {
-        Actor following = npc == client.getFollower() ? client.getLocalPlayer() : npc.getInteracting();
-        return following instanceof Player ? following.getName() : null;
-    }
-
     private void add(NPC npc, WorldView view, Set<Integer> offered)
     {
         int index = npc.getIndex(), id = npc.getId();
@@ -79,8 +71,7 @@ final class PetMenu
             .setOption("Pet info").setTarget("<col=ffcf80>" + label).onClick(entry -> {
                 if (client.getGameState() != GameState.LOGGED_IN || world != client.getWorld() ||
                     client.getTopLevelWorldView() != view || view.npcs().byIndex(index) != npc || npc.getId() != id) return;
-                String owner = owner(client, npc);
-                inspect.accept(new PetInfo(id, label, owner, npc, 0, npc == client.getFollower()));
+                inspect.accept(new PetInfo(id, label));
             });
     }
 }

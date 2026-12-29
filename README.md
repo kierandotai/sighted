@@ -21,20 +21,9 @@ The **Live** badge means the public playtest service responded. **Custom** indic
 
 ## Pet info
 
-Right-click a pet and select **Pet info** for the acquisition method, odds and any known count at the drop. The [owner card](docs/pet-owner.png) has controls for saving and sharing your own count.
+Right-click a pet and choose **Pet info**. The [pet card](docs/pet.png) and a private chat line show its name, how to obtain it and the drop odds when known. Inspection uses a bundled catalogue and works with the community feed off. It requires no owner setup or player lookup.
 
-- **New drops.** Sighted watches local game messages while enabled. For a supported encounter, it pairs the kill or completion count with the matching new collection-log entry, or a first-pet message and a matching new follower. Keep kill count and collection log chat notifications enabled. Conflicting signals, duplicate notifications and later drops cannot replace a saved count.
-- **Existing pets.** Take out your pet and select **Enter count** on its card. Enter the number at acquisition in the private prompt. **Edit count** replaces the record with a manual entry. **Clear count** asks for confirmation. Sighted never estimates a drop count from current totals or odds.
-- **Share once.** Choose **Share on Sighted** on your own pet and confirm. Other players can look it up for 30 days. Choose **Stop sharing** to remove the public copy early. Do this before editing the count or changing character names. Re-share after editing. Your saved count stays private until you choose to share it.
-- **Inspect a pet.** Right-click → **Pet info** → [Enable pet lookup](docs/pet.png) and confirm once. Future inspections automatically check for a [shared count](docs/pet-reported.png) if the game identifies the owner. No party or chat is required. Disable **Look up pet counts** in Sighted settings to stop future lookups.
-
-A saved record belongs to the current character in RuneLite profile configuration. Normal RuneLite profile sync settings apply. Forms grouped together in the catalogue share a record. The [supported encounters](src/main/java/dev/sited/PetDrops.java) include Kraken, Zulrah, Vorkath and the Gauntlet. Automatic capture needs matching evidence within four game ticks. Some pets, including many skilling pets, have no usable count message. Missed or historical drops stay **Unknown** until entered.
-
-Your own record is labeled **Auto-captured** or **Entered by you**. Other players see **Shared count · Unverified**. Sighted cannot authenticate a RuneScape display name, validate a claimed count or follow a rename. An incorrect first claim or reused name may produce a misleading result. A separate random removal key saved with that character protects an existing share from changes by other clients. If you lose the profile, the share will expire. If a request times out, use **Stop sharing** to remove any public copy before trying again. Already displayed counts and local chat lines can remain visible.
-
-The optional pet service always uses the Sighted playtest server, independently of the community feed and any custom feed server. It sees your IP. A lookup sends only the operation and a SHA-256 digest of the normalized name and pet family via HTTPS POST to `/v1/pets`. Anyone who knows the name and pet can compute this digest. Publishing adds the count and a random management key. Removal sends the digest and key. The service stores the digest, count, hash of the key and expiry. It provides no list of players. Sighted never sends chat, world or location to the pet service. It ignores public and party chat when reading counts.
-
-The catalogue is adapted from [Pet Info](https://github.com/microtavor5/PetInfoPlugin) under its [BSD license](src/main/resources/dev/sited/PET-DATA-LICENSE.txt). **Open OSRS Wiki** sends the pet ID to the Wiki through your browser. Pet counts never appear on the sightings feed.
+The catalogue is adapted from [Pet Info](https://github.com/microtavor5/PetInfoPlugin) under its [BSD license](src/main/resources/dev/sited/PET-DATA-LICENSE.txt). **Open OSRS Wiki** sends the pet ID to the Wiki through your browser.
 
 [Sidebar preview](docs/sited.png) · [Landmarks](src/main/resources/dev/sited/places.csv) · [Public playtest viewer](https://sited-test-1dd011e640.kieran-ai.workers.dev/) · [Release checklist](docs/release.md)
 
