@@ -23,7 +23,6 @@ import javax.swing.JToggleButton;
 import javax.swing.Timer;
 import javax.swing.plaf.basic.BasicToggleButtonUI;
 import net.runelite.client.ui.PluginPanel;
-import net.runelite.client.hiscore.HiscoreClient;
 
 final class SitedPanel extends PluginPanel
 {
@@ -262,11 +261,11 @@ final class SitedPanel extends PluginPanel
         if (shown == 0) chat.accept("Nothing recent. Try Test sighting on a tree for a private sample.");
     }
 
-    void showPet(PetInfo info, HiscoreClient hiscores)
+    void showPet(PetInfo info)
     {
         if (card != null) remove(card);
         inspected = info;
-        card = new PetCard(info, hiscores, this::hidePet);
+        card = new PetCard(info, this::hidePet);
         remove(board);
         remove(top);
         add(card, BorderLayout.CENTER);
@@ -281,7 +280,7 @@ final class SitedPanel extends PluginPanel
         if (info == inspected && card != null && card.isShowing())
         {
             card.showReport(count);
-            chat.accept(info.name + " · " + count + " attempts (owner reported)");
+            if (!info.own) chat.accept(info.name + " · " + count + " attempts when earned (owner reported)");
         }
     }
 

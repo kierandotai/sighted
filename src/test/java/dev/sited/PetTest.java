@@ -4,16 +4,11 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 import net.runelite.api.*;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.MenuOpened;
 import net.runelite.api.gameval.NpcID;
-import net.runelite.client.hiscore.HiscoreEndpoint;
-import net.runelite.client.hiscore.HiscoreResult;
-import net.runelite.client.hiscore.HiscoreSkill;
-import net.runelite.client.hiscore.Skill;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import static org.junit.Assert.*;
@@ -21,17 +16,42 @@ import static org.mockito.Mockito.*;
 
 public class PetTest
 {
-    private final PetInfo pet = new PetInfo(NpcID.KRAKEN_PET, "Kraken", "Example", HiscoreEndpoint.NORMAL);
+    private final PetInfo pet = new PetInfo(NpcID.KRAKEN_PET, "Kraken", "Example", null, 0, false);
 
     @Test
-    public void catalogueSeparatesPetFromBossAndCurrentCounts()
+    public void catalogueDoesNotInferAttemptsFromDropOdds()
     {
         assertTrue(PetInfo.known(NpcID.KRAKEN_PET));
         assertFalse(PetInfo.known(NpcID.SLAYER_KRAKEN_BOSS));
         assertEquals("1 in 3,000", pet.guide.odds);
-        HiscoreResult score = new HiscoreResult("Example", Map.of(HiscoreSkill.KRAKEN, new Skill(42, 3400, -1)));
-        assertEquals("Kraken · 3,400", pet.currentScores(score));
-        assertTrue(pet.currentScores(new HiscoreResult("Example", Map.of())).contains("Unranked"));
+        assertEquals(0, pet.attempts);
+    }
+
+    @Test
+    public void cardShowsOnlyEarnedAttempts() throws Exception
+    {
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            PetCard card = new PetCard(pet, () -> {});
+            assertTrue(visibleText(card).contains("Unknown"));
+            assertFalse(visibleText(card).contains("123"));
+            assertFalse(visibleText(card).contains("HiScores"));
+            card.showReport(1273);
+            assertTrue(visibleText(card).contains("1,273 · Owner reported"));
+            assertFalse(visibleText(card).contains("Unknown"));
+            assertFalse(visibleText(card).contains("Only the owner"));
+        });
+    }
+
+    private String visibleText(PetCard card)
+    {
+        StringBuilder result = new StringBuilder();
+        for (java.awt.Component component : card.getComponents())
+        {
+            if (!component.isVisible()) continue;
+            if (component instanceof javax.swing.JLabel) result.append(((javax.swing.JLabel) component).getText());
+            if (component instanceof javax.swing.JButton) result.append(((javax.swing.JButton) component).getText());
+        }
+        return result.toString();
     }
 
     @Test

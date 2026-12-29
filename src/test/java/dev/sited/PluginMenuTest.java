@@ -39,6 +39,40 @@ public class PluginMenuTest
     @InjectMocks private SitedPlugin plugin;
 
     @Test
+    @SuppressWarnings("unchecked")
+    public void ownerGetsPrivateFeedbackWithoutOpeningAViewerCard() throws Exception
+    {
+        net.runelite.api.NPC npc = mock(net.runelite.api.NPC.class);
+        net.runelite.api.Player owner = mock(net.runelite.api.Player.class);
+        net.runelite.api.IndexedObjectSet<net.runelite.api.NPC> npcs = mock(net.runelite.api.IndexedObjectSet.class);
+        WorldView view = mock(WorldView.class);
+        when(client.getTopLevelWorldView()).thenReturn(view);
+        when(client.getFollower()).thenReturn(npc);
+        when(client.getLocalPlayer()).thenReturn(owner);
+        when(owner.getName()).thenReturn("Example");
+        when(npc.getId()).thenReturn(net.runelite.api.gameval.NpcID.KRAKEN_PET);
+        doReturn(npcs).when(view).npcs();
+        when(npcs.iterator()).thenAnswer(i -> java.util.List.of(npc).iterator());
+        net.runelite.api.events.ChatMessage message = new net.runelite.api.events.ChatMessage();
+        message.setType(net.runelite.api.ChatMessageType.PUBLICCHAT);
+        message.setName("Example");
+        message.setMessage("pet 1273");
+        SwingUtilities.invokeAndWait(plugin::startUp);
+        try
+        {
+            plugin.onChatMessage(message);
+            ArgumentCaptor<QueuedMessage> line = ArgumentCaptor.forClass(QueuedMessage.class);
+            verify(chat).queue(line.capture());
+            assertTrue(line.getValue().getValue().contains("You reported 1273 attempts"));
+            verify(config, never()).server();
+        }
+        finally
+        {
+            SwingUtilities.invokeAndWait(plugin::shutDown);
+        }
+    }
+
+    @Test
     public void previewWorksWithoutJoiningTheFeed() throws Exception
     {
         when(config.banner()).thenReturn(SitedConfig.Banner.ANIMATED);

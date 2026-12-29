@@ -15,7 +15,6 @@ import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.WorldView;
 import net.runelite.api.events.MenuOpened;
-import net.runelite.client.hiscore.HiscoreEndpoint;
 import net.runelite.client.util.Text;
 
 final class PetMenu
@@ -83,8 +82,7 @@ final class PetMenu
                 if (client.getGameState() != GameState.LOGGED_IN || world != client.getWorld() ||
                     client.getTopLevelWorldView() != view || view.npcs().byIndex(index) != npc || npc.getId() != id) return;
                 String owner = owner(client, npc);
-                inspect.accept(new PetInfo(id, label, owner, HiscoreEndpoint.fromWorldTypes(client.getWorldType()),
-                    npc, reports.count(npc, owner)));
+                inspect.accept(new PetInfo(id, label, owner, npc, reports.count(npc, owner), npc == client.getFollower()));
             });
     }
 }

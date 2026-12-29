@@ -21,11 +21,11 @@ The **Live** badge means the public playtest service responded. **Custom** indic
 
 ## Pet info
 
-Right-click a pet and select **Pet info** to see how to get it and its drop odds. With your pet out, type `pet 123` in public chat to share that it took 123 attempts. Replace 123 with your count. `pet123` and `pet 1,234` work too. The owner can use an ordinary game client. Anyone nearby can read the message.
+Right-click a pet and select **Pet info** to see how to get it and its drop odds. With your pet out, type `pet 123` in public chat to share that it took 123 attempts. Replace 123 with your count. This is a public statement, and entering it does not retrieve a kill count. `pet123` and `pet 1,234` work too. The owner can use an ordinary game client. Anyone nearby can read the message.
 
-Sighted matches the speaker to a single visible follower. You can open the [pet card](docs/pet.png) before or after the reply while that follower remains nearby. Counts are owner-reported. The plugin forgets the cached reply when the follower despawns or you log out, hop worlds or disable the plugin. A card already on screen can still show the last count. The public chat message remains subject to normal game chat behavior.
+Sighted matches the speaker to a single visible follower. You can open the [pet card](docs/pet.png) before or after the reply while that follower remains nearby. The card shows **Unknown** until there is a matching reply. A [reported count](docs/pet-reported.png) is the owner’s own statement of how many attempts it took to get the pet. Sighted never infers it from odds or current totals. Owners using Sighted get a private confirmation after a successful match. The plugin forgets the cached reply when the follower despawns or you log out, hop worlds or disable the plugin. A card already on screen can still show the last count. The public chat message remains subject to normal game chat behavior.
 
-The catalogue is adapted from [Pet Info](https://github.com/microtavor5/PetInfoPlugin) under its [BSD license](src/main/resources/dev/sited/PET-DATA-LICENSE.txt). An optional lookup through RuneLite HiScores sends the player's name to look up current totals. These can include later attempts. **Open OSRS Wiki** sends the pet ID to the Wiki through your browser. The community service receives no pet details, names or chat text from Sighted.
+The catalogue is adapted from [Pet Info](https://github.com/microtavor5/PetInfoPlugin) under its [BSD license](src/main/resources/dev/sited/PET-DATA-LICENSE.txt). **Open OSRS Wiki** sends the pet ID to the Wiki through your browser. The community service receives no pet details, names or chat text from Sighted.
 
 [Sidebar preview](docs/sited.png) · [Landmarks](src/main/resources/dev/sited/places.csv) · [Public playtest viewer](https://sited-test-1dd011e640.kieran-ai.workers.dev/) · [Release checklist](docs/release.md)
 

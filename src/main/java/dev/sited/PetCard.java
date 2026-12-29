@@ -4,14 +4,11 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
-import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.util.LinkBrowser;
 
 final class PetCard extends JPanel
@@ -20,8 +17,9 @@ final class PetCard extends JPanel
     private static final Color MINT = new Color(0x83dfbf);
     private static final Color MUTED = new Color(0xb8bec4);
     private final JLabel attempts;
+    private final JLabel hint;
 
-    PetCard(PetInfo pet, HiscoreClient hiscores, Runnable close)
+    PetCard(PetInfo pet, Runnable close)
     {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setBackground(new Color(0x303338));
@@ -33,36 +31,23 @@ final class PetCard extends JPanel
         line("Drop odds", MINT, 12, true);
         line(pet.guide.odds, Color.WHITE, 12, false);
         line("Attempts when earned", MINT, 12, true);
-        attempts = line(pet.owner == null ? "Owner unavailable" : "Unknown", Color.WHITE, 12, true);
+        attempts = line("Unknown", Color.WHITE, 13, true);
         if (pet.owner != null)
         {
             line("Following " + pet.owner, MUTED, 12, false);
+            hint = line(pet.own
+                ? "Know your count at the drop? Say pet followed by that number in public chat."
+                : "Only the owner can share their count at the drop.", MUTED, 12, false);
             if (pet.attempts > 0) showReport(pet.attempts);
-            line("Owners can share their count in public chat with the pet out. For example", MUTED, 12, false);
-            line("pet 123", GOLD, 14, true);
-            if (pet.guide.scores.length > 0)
-            {
-                line("Current HiScores", MINT, 12, true);
-                JLabel totals = line("Today's total can include later attempts.", MUTED, 12, false);
-                JButton lookup = button("Look up current totals", null);
-                lookup.setToolTipText("Look up this player through RuneLite HiScores");
-                lookup.addActionListener(e -> {
-                    lookup.setEnabled(false);
-                    totals.setText(wrap("Looking up…"));
-                    hiscores.lookupAsync(pet.owner, pet.endpoint).orTimeout(10, TimeUnit.SECONDS)
-                        .whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
-                            totals.setText(wrap(error == null ? pet.currentScores(result) : "Lookup unavailable."));
-                            lookup.setEnabled(true);
-                        }));
-                });
-            }
         }
+        else hint = line("Owner unavailable", MUTED, 12, false);
         button("Open OSRS Wiki", () -> LinkBrowser.browse(
             "https://oldschool.runescape.wiki/w/Special:Lookup?type=npc&id=" + pet.id));
     }
 
     void showReport(int count)
     {
+        hint.setVisible(false);
         attempts.setText(wrap(String.format(Locale.US, "%,d · Owner reported", count)));
     }
 
@@ -88,7 +73,7 @@ final class PetCard extends JPanel
         JButton button = new JButton(text);
         button.setAlignmentX(Component.LEFT_ALIGNMENT);
         button.setFont(new Font("Dialog", Font.BOLD, 12));
-        if (action != null) button.addActionListener(e -> action.run());
+        button.addActionListener(e -> action.run());
         add(javax.swing.Box.createVerticalStrut(7));
         add(button);
         return button;

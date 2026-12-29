@@ -24,7 +24,7 @@ Use the same Sighted playtest package on both machines. Each tester needs JDK 17
 
 - [x] Include the BSD 2-Clause license, preserve the existing pet data attribution and add an original 48 × 48 icon.
 - [x] Set `build=standard`, target Java 11 and use RuneLite’s latest release. Build locally with the standard template and check the packaged resources. The Hub runs its own checks after submission.
-- [x] Document opt-in, the public service, manual shares, pet replies and separate HiScores requests.
+- [x] Document opt-in, the public service, manual shares, owner-reported earned counts and optional Wiki links.
 - [ ] Publish the reviewed commit to a public GitHub repository and verify the support channel.
 - [ ] Review the final diff against [Jagex's guidelines](https://secure.runescape.com/m=news/third-party-client-guidelines?oldschool=1), [RuneLite's feature restrictions](https://github.com/runelite/runelite/wiki/Rejected-or-Rolled-Back-Features) and [template guidance](https://github.com/runelite/example-plugin/blob/master/AGENTS.md). Describe external requests, safeguards and AI assistance in the submission.
 - [ ] Follow the [Plugin Hub instructions](https://github.com/runelite/plugin-hub#submitting-a-plugin). Submit a manifest in `plugins/sighted` pointing to the repository and full commit hash. Resolve automated checks and reviewer comments. After merge and publication, verify installation from a clean standard RuneLite client and repeat the cross-world test.

@@ -20,7 +20,6 @@ import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
-import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
@@ -37,7 +36,6 @@ public final class SitedPlugin extends Plugin
     @Inject private Client client;
     @Inject private ItemManager prices;
     @Inject private ClientThread clientThread;
-    @Inject private HiscoreClient hiscores;
     @Inject private ChatMessageManager messages;
     @Inject private ChatboxPanelManager chatbox;
     @Inject private ConfigManager settings;
@@ -198,6 +196,11 @@ public final class SitedPlugin extends Plugin
         if (current == null) return;
         NPC follower = petReports.accept(client, event);
         if (follower == null) return;
+        if (follower == client.getFollower())
+        {
+            int ownCount = petReports.count(follower, PetMenu.owner(client, follower));
+            if (ownCount > 0) chat("You reported " + ownCount + " attempts when you got your pet.");
+        }
         PetInfo pet = current.activePet();
         if (pet == null || pet.follower != follower || pet.id != follower.getId()) return;
         int count = petReports.count(follower, pet.owner);
@@ -218,8 +221,8 @@ public final class SitedPlugin extends Plugin
         new PetMenu(client, petReports, info -> SwingUtilities.invokeLater(() -> {
             if (panel != current) return;
             chat(info.name + " · " + info.guide.method + " " + info.guide.odds);
-            if (info.attempts > 0) chat(info.name + " · " + info.attempts + " attempts (owner reported)");
-            current.showPet(info, hiscores);
+            if (info.attempts > 0) chat(info.name + " · " + info.attempts + " attempts when earned (owner reported)");
+            current.showPet(info);
             if (!current.isShowing()) toolbar.openPanel(navigation);
         })).addEntries(event);
         Feed destination = feed;

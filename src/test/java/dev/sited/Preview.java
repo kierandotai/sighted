@@ -48,7 +48,7 @@ public final class Preview
             {
                 if (args.length > 1 && args[1].equals("pet"))
                     panel.showPet(new PetInfo(net.runelite.api.gameval.NpcID.KRAKEN_PET, "Kraken", "Example",
-                        net.runelite.client.hiscore.HiscoreEndpoint.NORMAL), null);
+                        null, args.length > 2 ? Integer.parseInt(args[2]) : 0, false));
                 Dimension size = panel.getPreferredSize();
                 panel.setSize(size);
                 panel.validate();
