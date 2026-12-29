@@ -1,5 +1,6 @@
 import { valid, keyOf, lifetime, duplicateWindow, maxRows } from './rules.mjs'
 import { createServer } from 'node:http'
+import { petAction, petRequest, maxPets } from './pets.mjs'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
@@ -8,9 +9,11 @@ const places = new Set(readFileSync(new URL('../src/main/resources/dev/sited/pla
 
 export function createFeed(now = () => performance.now()) {
   const rows = new Map()
+  const pets = new Map()
   const writers = new Map()
   function prune(t) {
     for (const [key, row] of rows) if (row.until <= t) rows.delete(key)
+    for (const [key, row] of pets) if (row.expires <= t) pets.delete(key)
     for (const [ip, limit] of writers) if (limit.until <= t) writers.delete(ip)
   }
   const timer = setInterval(() => prune(now()), 10000)
@@ -20,7 +23,9 @@ export function createFeed(now = () => performance.now()) {
       res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(data))
     }
-    if (req.url !== '/v1/sightings') return send(404, {})
+    const pet = req.url === '/v1/pets'
+    if (!pet && req.url !== '/v1/sightings') return send(404, {})
+    if (pet && req.method !== 'POST') return send(405, {})
     if (req.headers.origin) return send(403, {})
     if (req.method === 'GET') {
       const t = now()
@@ -49,6 +54,16 @@ export function createFeed(now = () => performance.now()) {
       report = JSON.parse(body)
     } catch {
       return send(400, {})
+    }
+    if (pet) {
+      const change = await petRequest(report)
+      if (!change) return send(400, {})
+      const t = now()
+      prune(t)
+      const { status, value, save, remove } = petAction(change, pets.get(change.id), pets.size >= maxPets, t)
+      if (save) pets.set(change.id, save)
+      if (remove) pets.delete(change.id)
+      return send(status, value ?? {})
     }
     if (!valid(report, places)) return send(400, {})
     const t = now()

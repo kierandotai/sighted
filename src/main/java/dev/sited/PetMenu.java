@@ -21,13 +21,11 @@ final class PetMenu
 {
     private final Client client;
     private final Consumer<PetInfo> inspect;
-    private final PetReports reports;
 
-    PetMenu(Client client, PetReports reports, Consumer<PetInfo> inspect)
+    PetMenu(Client client, Consumer<PetInfo> inspect)
     {
         this.client = client;
         this.inspect = inspect;
-        this.reports = reports;
     }
 
     void addEntries(MenuOpened event)
@@ -82,7 +80,7 @@ final class PetMenu
                 if (client.getGameState() != GameState.LOGGED_IN || world != client.getWorld() ||
                     client.getTopLevelWorldView() != view || view.npcs().byIndex(index) != npc || npc.getId() != id) return;
                 String owner = owner(client, npc);
-                inspect.accept(new PetInfo(id, label, owner, npc, reports.count(npc, owner), npc == client.getFollower()));
+                inspect.accept(new PetInfo(id, label, owner, npc, 0, npc == client.getFollower()));
             });
     }
 }

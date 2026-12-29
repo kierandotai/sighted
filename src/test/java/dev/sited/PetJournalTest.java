@@ -8,18 +8,14 @@ import java.util.function.Consumer;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
-import net.runelite.api.IndexedObjectSet;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
-import net.runelite.api.WorldView;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.gameval.NpcID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.game.chatbox.ChatboxTextInput;
-import net.runelite.client.party.PartyMember;
-import net.runelite.client.party.PartyService;
-import net.runelite.client.party.messages.PartyChatMessage;
+import net.runelite.client.game.chatbox.ChatboxTextMenuInput;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -35,10 +31,13 @@ public class PetJournalTest
     private final Client client = mock(Client.class);
     private final ConfigManager config = mock(ConfigManager.class);
     private final ChatboxPanelManager box = mock(ChatboxPanelManager.class);
-    private final PartyService party = mock(PartyService.class);
+    private final List<PetSharing.Request> sent = new ArrayList<>();
     private final List<String> lines = new ArrayList<>();
     private final List<PetInfo> cards = new ArrayList<>();
-    private final PetJournal journal = new PetJournal(client, config, box, party, Runnable::run, lines::add, cards::add);
+    private final PetJournal journal = new PetJournal(client, config, box, (request, done) -> {
+        sent.add(request);
+        done.accept(request.count == null ? 0 : request.count);
+    }, Runnable::run, lines::add, cards::add);
     private final NPC kraken = mock(NPC.class);
     private final Player player = mock(Player.class);
     private final PetInfo pet = new PetInfo(NpcID.KRAKEN_PET, "Kraken", "Example", kraken, 0, true);
@@ -98,7 +97,7 @@ public class PetJournalTest
         game(LOG);
         advance(4);
         assertEquals(1273, journal.load(pet).attempts);
-        verifyNoInteractions(party);
+        assertTrue(sent.isEmpty());
     }
 
     @Test
@@ -201,56 +200,50 @@ public class PetJournalTest
         profile = "one";
         new PetRecords(config).clear(pet.id);
         assertNull(new PetRecords(config).get(pet.id));
-        verifyNoInteractions(party);
+        assertTrue(sent.isEmpty());
     }
 
     @Test
-    public void shareIsOneExplicitPartyMessageAndRequiresTheSameFollower()
+    public void publishRequiresConfirmationAndRemovalKeepsPrivateCount()
     {
-        PartyMember local = mock(PartyMember.class);
         when(client.getFollower()).thenReturn(kraken);
-        when(party.getLocalMember()).thenReturn(local);
-        when(local.isLoggedIn()).thenReturn(true);
-        when(local.getDisplayName()).thenReturn("Example");
         new PetRecords(config).save(pet.id, new PetRecords.Entry(1273, false));
-        PetInfo saved = journal.load(pet);
-        journal.act(saved, PetCard.Action.PARTY, () -> true);
-        verify(party, never()).send(any());
-        when(party.isInParty()).thenReturn(true);
-        journal.act(saved, PetCard.Action.PARTY, () -> true);
+        ChatboxTextMenuInput menu = mock(ChatboxTextMenuInput.class, RETURNS_SELF);
+        when(box.openTextMenuInput(anyString())).thenReturn(menu);
+        journal.act(journal.load(pet), PetCard.Action.SHARE, () -> true);
+        assertTrue(sent.isEmpty());
+        ArgumentCaptor<Runnable> yes = ArgumentCaptor.forClass(Runnable.class);
+        verify(menu).option(startsWith("Share on Sighted"), yes.capture());
         when(client.getFollower()).thenReturn(null);
-        journal.act(saved, PetCard.Action.PARTY, () -> true);
-        ArgumentCaptor<PartyChatMessage> message = ArgumentCaptor.forClass(PartyChatMessage.class);
-        verify(party).send(message.capture());
-        assertEquals("Sighted - Kraken - 1,273 attempts (entered)", message.getValue().getValue());
+        yes.getValue().run();
+        assertTrue(sent.isEmpty());
+        when(client.getFollower()).thenReturn(kraken);
+        yes.getValue().run();
+        assertEquals(1, sent.size());
+        assertEquals("share", sent.get(0).op);
+        assertEquals(Integer.valueOf(1273), sent.get(0).count);
+        assertTrue(journal.load(pet).sharing);
+        journal.act(journal.load(pet), PetCard.Action.REMOVE, () -> true);
+        assertEquals("remove", sent.get(1).op);
+        assertEquals(sent.get(0).token, sent.get(1).token);
+        assertFalse(journal.load(pet).sharing);
+        assertEquals(1273, journal.load(pet).attempts);
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    public void partyReceiptMatchesSenderAndVisiblePetOnly()
+    public void receiptSurvivesLostReplyAndRenameAndIsProfileScoped()
     {
-        PartyMember remote = mock(PartyMember.class);
-        when(party.isInParty()).thenReturn(true);
-        when(party.getMemberById(42L)).thenReturn(remote);
-        when(remote.isLoggedIn()).thenReturn(true);
-        when(remote.getDisplayName()).thenReturn("Example");
-        when(kraken.getInteracting()).thenReturn(player);
-        WorldView view = mock(WorldView.class);
-        when(client.getTopLevelWorldView()).thenReturn(view);
-        IndexedObjectSet<NPC> npcs = mock(IndexedObjectSet.class);
-        when(npcs.iterator()).thenAnswer(i -> List.of(kraken).iterator());
-        doReturn(npcs).when(view).npcs();
-        PetReports reports = new PetReports();
-        PetRecords.Entry record = new PetRecords.Entry(1273, true);
-        PartyChatMessage message = new PartyChatMessage(record.message("Kraken"));
-        message.setMemberId(42L);
-        assertSame(kraken, journal.receive(message, reports));
-        assertEquals(1273, reports.count(kraken, "Example"));
-        PartyChatMessage wrong = new PartyChatMessage(record.message("Baby mole"));
-        wrong.setMemberId(42L);
-        assertNull(journal.receive(wrong, reports));
-        when(remote.getDisplayName()).thenReturn("Stranger");
-        assertNull(journal.receive(message, reports));
-        assertTrue(storage.isEmpty());
+        PetSharing sharing = new PetSharing(config);
+        PetSharing.Request share = sharing.prepare(pet.withRecord(new PetRecords.Entry(123, true)), false);
+        assertNotNull(share);
+        assertNull(sharing.prepare(pet, false));
+        profile = "two";
+        assertNull(sharing.prepare(pet, true));
+        profile = "one";
+        PetInfo renamed = new PetInfo(pet.id, pet.name, "New name", kraken, 0, true);
+        PetSharing.Request remove = new PetSharing(config).prepare(renamed, true);
+        assertEquals(share.token, remove.token);
+        assertEquals(share.id, remove.id);
+        assertNull(sharing.prepare(new PetInfo(pet.id, pet.name, "Other", kraken, 123, false), false));
     }
 }

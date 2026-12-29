@@ -1,43 +1,40 @@
 package dev.sited;
 
-import java.awt.Toolkit;
-import java.awt.datatransfer.StringSelection;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
-import net.runelite.api.NPC;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.chatbox.ChatboxPanelManager;
-import net.runelite.client.party.PartyMember;
-import net.runelite.client.party.PartyService;
-import net.runelite.client.party.messages.PartyChatMessage;
-import net.runelite.client.util.Text;
 
-// Game state, profile operations and party sends run on the RuneLite client thread.
+// Game state, profile operations and share decisions run on the RuneLite client thread.
 final class PetJournal
 {
     private final Client client;
     private final ConfigManager config;
     private final PetRecords records;
     private final ChatboxPanelManager chatbox;
-    private final PartyService party;
+    private final PetSharing sharing;
+    private final BiConsumer<PetSharing.Request, Consumer<Integer>> send;
+    private boolean busy;
     private final Consumer<String> chat;
     private final Consumer<PetInfo> refresh;
     private final Consumer<Runnable> onClient;
     private PetDrops drops = new PetDrops();
     private String profile;
 
-    PetJournal(Client client, ConfigManager config, ChatboxPanelManager chatbox, PartyService party,
+    PetJournal(Client client, ConfigManager config, ChatboxPanelManager chatbox,
+        BiConsumer<PetSharing.Request, Consumer<Integer>> send,
         Consumer<Runnable> onClient, Consumer<String> chat, Consumer<PetInfo> refresh)
     {
         this.client = client;
         this.config = config;
         this.records = new PetRecords(config);
         this.chatbox = chatbox;
-        this.party = party;
+        this.sharing = new PetSharing(config);
+        this.send = send;
         this.onClient = onClient;
         this.chat = chat;
         this.refresh = refresh;
@@ -63,7 +60,7 @@ final class PetJournal
     PetInfo load(PetInfo info)
     {
         if (!info.own || !ready()) return info;
-        return info.withRecord(records.get(info.id));
+        return info.withRecord(records.get(info.id)).online(sharing.shared(info), false);
     }
 
     void message(ChatMessage event)
@@ -103,34 +100,33 @@ final class PetJournal
             chat.accept("Your saved count changed. Check the updated card.");
             return;
         }
-        if (action == PetCard.Action.PARTY || action == PetCard.Action.COPY)
+        if (busy)
         {
-            if (saved == null) return;
-            String text = saved.message(pet.name);
-            if (action == PetCard.Action.PARTY)
-            {
-                PartyMember local = party.getLocalMember();
-                if (!party.isInParty() || local == null || !local.isLoggedIn() || local.getDisplayName() == null ||
-                    !Text.standardize(local.getDisplayName()).equals(Text.standardize(pet.owner)))
-                {
-                    chat.accept("Join a RuneLite party first, or choose Copy for sharing.");
-                    return;
-                }
-                party.send(new PartyChatMessage(text));
-            }
-            else SwingUtilities.invokeLater(() -> {
-                try
-                {
-                    Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
-                    chat.accept("Copied your pet count. Nothing sent.");
-                }
-                catch (IllegalStateException | SecurityException ex) { chat.accept("Clipboard unavailable. Try again."); }
-            });
+            chat.accept("Wait for the current sharing request to finish.");
+            return;
+        }
+        if (sharing.shared(pet))
+        {
+            if (action == PetCard.Action.REMOVE) publish(pet, true);
+            else refresh.accept(load(pet));
             return;
         }
         if (chatbox.getCurrentInput() != null)
         {
             chat.accept("Close the current chat prompt and try again.");
+            return;
+        }
+        if (action == PetCard.Action.SHARE && saved != null)
+        {
+            chat.accept(SitedConfig.WARNING);
+            chat.accept("Anyone can look up this count by name and pet. Sighted receives a hash of the pair and your count.");
+            chatbox.openTextMenuInput("Share " + saved.count + " attempts for " + pet.name + " publicly?")
+                .option("Share on Sighted for 30 days", () -> onClient.accept(() -> {
+                    if (!current(pet, original, selected) || busy) return;
+                    PetRecords.Entry latest = records.get(pet.id);
+                    if (latest != null && latest.count == saved.count) publish(pet, false);
+                }))
+                .option("Cancel", () -> {}).build();
             return;
         }
         if (action == PetCard.Action.CLEAR)
@@ -145,6 +141,7 @@ final class PetJournal
                 .option("Cancel", () -> {}).build();
             return;
         }
+        if (action != PetCard.Action.EDIT) return;
         chatbox.openTextInput(pet.captured ? "Enter a new count to replace the captured one" :
             "Attempts when you got " + pet.name + " (private)")
             .charValidator(c -> (c >= '0' && c <= '9') || c == ',')
@@ -170,11 +167,34 @@ final class PetJournal
             })).build();
     }
 
-    NPC receive(PartyChatMessage event, PetReports reports)
+    private void publish(PetInfo pet, boolean remove)
     {
-        if (!party.isInParty() || client.getGameState() != GameState.LOGGED_IN) return null;
-        PartyMember sender = party.getMemberById(event.getMemberId());
-        if (sender == null || sender == party.getLocalMember() || !sender.isLoggedIn()) return null;
-        return reports.shared(client, sender.getDisplayName(), event.getValue());
+        PetSharing.Request request = sharing.prepare(pet, remove);
+        if (request == null)
+        {
+            chat.accept("Sharing state changed. Check the card and try again.");
+            refresh.accept(load(pet));
+            return;
+        }
+        String original = profile;
+        busy = true;
+        send.accept(request, value -> onClient.accept(() -> {
+            busy = false;
+            if (!ready() || !java.util.Objects.equals(original, profile)) return;
+            if (value == null || (value != -1 && value != (remove ? 0 : pet.attempts)))
+                chat.accept("Could not confirm the request. Choose Stop sharing to remove any public copy.");
+            else if (value == -1)
+            {
+                sharing.forget(pet, request);
+                chat.accept("Another profile already shared this name and pet. Its count was left unchanged.");
+            }
+            else if (remove)
+            {
+                sharing.forget(pet, request);
+                chat.accept("Public copy removed. Your saved count is private.");
+            }
+            else chat.accept("Count shared for 30 days. Use Stop sharing to remove it earlier.");
+            refresh.accept(load(pet));
+        }));
     }
 }

@@ -26,6 +26,11 @@ public interface SitedConfig extends Config
         description = "With Community feed enabled, check for new sightings while playing, even with the sidebar closed. Rare only includes stars and rare implings.")
     default ChatAlerts.Mode alerts() { return ChatAlerts.Mode.ALL_WORLDS; }
 
+    @ConfigItem(keyName = "petLookup", name = "Look up pet counts", position = 4,
+        description = "On Pet info, send a hash of the owner's name and pet to Sighted. Independent of the feed. Publishing your own count is separate.",
+        warning = WARNING)
+    default boolean petLookup() { return false; }
+
     enum Banner { ANIMATED, STATIC, OFF }
 
     @ConfigItem(keyName = "banner", name = "Sighting banner", position = 3,

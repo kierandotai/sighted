@@ -1,6 +1,5 @@
 package dev.sited;
 
-import java.util.Locale;
 import net.runelite.client.config.ConfigManager;
 
 // Only the local character's records are persisted. Cosmetic forms share one key.
@@ -19,12 +18,6 @@ final class PetRecords
             if (count < 1 || count > 999999999) throw new IllegalArgumentException("Invalid pet count");
             this.count = count;
             this.captured = captured;
-        }
-
-        String message(String name)
-        {
-            return String.format(Locale.US, "Sighted - %s - %,d attempts (%s)", name, count,
-                captured ? "captured" : "entered");
         }
     }
 

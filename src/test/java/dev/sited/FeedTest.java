@@ -21,6 +21,36 @@ public class FeedTest
             assertThrows(IllegalArgumentException.class, () -> new Feed(http, new Gson(), url));
     }
 
+    private int pet(Feed client, PetSharing.Request request) throws Exception
+    {
+        CompletableFuture<Integer> result = new CompletableFuture<>();
+        SwingUtilities.invokeAndWait(() -> client.pet(request, result::complete));
+        return result.get(7, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void twoIndependentClientsShareInspectAndRemoveWithoutChat() throws Exception
+    {
+        String port = System.getenv("SITED_TEST_PORT");
+        assumeTrue(port != null && port.matches("[0-9]+"));
+        String origin = "http://127.0.0.1:" + port;
+        Feed owner = new Feed(new OkHttpClient(), new Gson(), origin);
+        Feed viewer = new Feed(new OkHttpClient(), new Gson(), origin);
+        try
+        {
+            String id = PetSharing.id("Test owner", 8729);
+            String token = "a".repeat(64);
+            PetInfo pet = new PetInfo(8737, "Youngllef", "Test_owner", null, 0, false);
+            assertEquals(0, pet(viewer, PetSharing.lookup(pet)));
+            assertEquals(123, pet(owner, new PetSharing.Request("share", id, token, 123)));
+            assertEquals(-1, pet(viewer, new PetSharing.Request("share", id, "b".repeat(64), 456)));
+            assertEquals(123, pet(viewer, PetSharing.lookup(pet)));
+            assertEquals(0, pet(owner, new PetSharing.Request("remove", id, token, null)));
+            assertEquals(0, pet(viewer, PetSharing.lookup(pet)));
+        }
+        finally { SwingUtilities.invokeAndWait(() -> { owner.close(); viewer.close(); }); }
+    }
+
     @Test
     public void twoClientsAgainstLocalFeed() throws Exception
     {

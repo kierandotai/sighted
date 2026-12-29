@@ -14,7 +14,7 @@ import net.runelite.client.util.LinkBrowser;
 
 final class PetCard extends JPanel
 {
-    enum Action { EDIT, CLEAR, PARTY, COPY }
+    enum Action { EDIT, CLEAR, SHARE, REMOVE, ENABLE }
     private static final Color GOLD = new Color(0xffca72);
     private static final Color MINT = new Color(0x83dfbf);
     private static final Color MUTED = new Color(0xb8bec4);
@@ -36,14 +36,18 @@ final class PetCard extends JPanel
         attempts = line("Unknown", Color.WHITE, 13, true);
         if (pet.own)
         {
-            hint = line("Saved for this character. Share only when you choose.", MUTED, 12, false);
+            hint = line("Saved privately for this character.", MUTED, 12, false);
             if (pet.attempts > 0)
-            {
                 attempts.setText(wrap(String.format(Locale.US, "%,d · %s", pet.attempts,
                     pet.captured ? "Auto-captured" : "Entered by you")));
-                button("Share to party", () -> action.accept(Action.PARTY))
-                    .setToolTipText("Send your pet, count and source to your current RuneLite party");
-                button("Copy for sharing", () -> action.accept(Action.COPY));
+            if (pet.sharing)
+            {
+                hint.setText(wrap("Shared for up to 30 days. Stop sharing before editing or changing your name."));
+                button("Stop sharing", () -> action.accept(Action.REMOVE));
+            }
+            else if (pet.attempts > 0)
+            {
+                button("Share on Sighted", () -> action.accept(Action.SHARE));
                 button("Edit count", () -> action.accept(Action.EDIT));
                 button("Clear count", () -> action.accept(Action.CLEAR));
             }
@@ -56,8 +60,13 @@ final class PetCard extends JPanel
         else if (pet.owner != null)
         {
             line("Following " + pet.owner, MUTED, 12, false);
-            hint = line("Only the owner can share their count at the drop.", MUTED, 12, false);
+            hint = line("Checking Sighted…", MUTED, 12, false);
             if (pet.attempts > 0) showReport(pet.attempts);
+            else if (!pet.lookup)
+            {
+                hint.setText(wrap("On inspection, Sighted receives your IP and a hash of the owner’s name and pet."));
+                button("Enable pet lookup", () -> action.accept(Action.ENABLE));
+            }
         }
         else hint = line("Owner unavailable", MUTED, 12, false);
         button("Open OSRS Wiki", () -> LinkBrowser.browse(
@@ -66,8 +75,13 @@ final class PetCard extends JPanel
 
     void showReport(int count)
     {
-        hint.setVisible(false);
-        attempts.setText(wrap(String.format(Locale.US, "%,d · Owner reported", count)));
+        if (count <= 0)
+        {
+            hint.setText(wrap(count == 0 ? "No shared count for this pet." : "Lookup unavailable. Inspect again to retry."));
+            return;
+        }
+        hint.setText(wrap("Shared count · Unverified"));
+        attempts.setText(wrap(String.format(Locale.US, "%,d", count)));
     }
 
     private static String wrap(String text)

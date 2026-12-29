@@ -17,7 +17,13 @@ async function fixture(t) {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
     body: typeof report === 'string' ? report : JSON.stringify(report)
   })).status
-  return { read, write, at: ms => { now = ms } }
+  const pets = async body => {
+    const response = await fetch(url.replace('/sightings', '/pets'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    })
+    return [response.status, await response.json()]
+  }
+  return { read, write, pets, at: ms => { now = ms } }
 }
 
 test('world and area stay separate, latest first, no duplicate age reset', async t => {
@@ -83,4 +89,32 @@ test('only rare targets and qualifying public loot have a wire format', async t 
   assert.equal((await read()).length, 1)
   at(18000)
   assert.equal((await read()).length, 0)
+})
+
+test('pet shares expire after 30 days, cannot be listed and never touch sightings', async t => {
+  const { pets, read, at } = await fixture(t)
+  const id = '1'.repeat(64)
+  const token = 'a'.repeat(64)
+  const share = { op: 'share', id, token, count: 123 }
+  const lookup = { op: 'lookup', id }
+  assert.deepEqual(await pets(share), [200, 123])
+  assert.deepEqual(await read(), [])
+  assert.deepEqual(await pets({ ...share, token: 'b'.repeat(64), count: 456 }), [409, {}])
+  assert.deepEqual(await pets({ op: 'remove', id, token: 'b'.repeat(64) }), [409, {}])
+  at(30 * 86400000 - 1)
+  assert.deepEqual(await pets(lookup), [200, 123])
+  at(30 * 86400000)
+  assert.deepEqual(await pets(lookup), [200, 0])
+  assert.deepEqual(await pets({ ...share, token: 'b'.repeat(64) }), [200, 123])
+})
+
+test('pet endpoint rejects raw names, extra fields, invalid counts and missing credentials', async t => {
+  const { pets } = await fixture(t)
+  const id = '1'.repeat(64)
+  const share = { op: 'share', id, token: 'a'.repeat(64), count: 123 }
+  for (const bad of [{ op: 'lookup' }, { op: 'lookup', id, name: 'Example' }, { ...share, id: 'Example' },
+    { ...share, count: -1 }, { ...share, count: '456' }, { ...share, count: 1e9 }, { ...share, world: 330 },
+    { op: 'remove', id }, { ...share, token: null }, null])
+    assert.deepEqual(await pets(bad), [400, {}])
+  assert.deepEqual(await pets({ op: 'lookup', id }), [200, 0])
 })

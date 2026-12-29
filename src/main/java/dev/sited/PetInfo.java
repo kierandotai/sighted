@@ -56,13 +56,15 @@ final class PetInfo
     final int attempts;
     final boolean own;
     final boolean captured;
+    final boolean sharing;
+    final boolean lookup;
 
     PetInfo(int id, String name, String owner, NPC follower, int attempts, boolean own)
     {
-        this(id, name, owner, follower, attempts, own, false);
+        this(id, name, owner, follower, attempts, own, false, false, false);
     }
 
-    private PetInfo(int id, String name, String owner, NPC follower, int attempts, boolean own, boolean captured)
+    private PetInfo(int id, String name, String owner, NPC follower, int attempts, boolean own, boolean captured, boolean sharing, boolean lookup)
     {
         this.id = id;
         this.name = name;
@@ -71,17 +73,24 @@ final class PetInfo
         this.follower = follower;
         this.attempts = attempts;
         this.captured = captured;
+        this.sharing = sharing;
+        this.lookup = lookup;
         guide = GUIDES.getOrDefault(id, new Guide(id, "See the pet's Wiki entry.", "Rate unconfirmed"));
     }
 
     PetInfo withRecord(PetRecords.Entry entry)
     {
-        return new PetInfo(id, name, owner, follower, entry == null ? 0 : entry.count, own, entry != null && entry.captured);
+        return new PetInfo(id, name, owner, follower, entry == null ? 0 : entry.count, own, entry != null && entry.captured, sharing, lookup);
+    }
+
+    PetInfo online(boolean sharing, boolean lookup)
+    {
+        return new PetInfo(id, name, owner, follower, attempts, own, captured, sharing, lookup);
     }
 
     String countMessage(int count)
     {
-        String source = own ? (captured ? "auto-captured" : "entered by you") : "reported by " + owner;
+        String source = own ? (captured ? "auto-captured" : "entered by you") : "shared for " + owner + ", unverified";
         return name + " · " + count + " attempts when earned (" + source + ")";
     }
 

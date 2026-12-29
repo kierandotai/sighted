@@ -280,7 +280,8 @@ final class SitedPanel extends PluginPanel
         if (info == inspected && card != null && !info.own)
         {
             card.showReport(count);
-            if (card.isShowing()) chat.accept(info.countMessage(count));
+            if (count > 0 && card.isShowing()) chat.accept(info.countMessage(count));
+            refreshLayout();
         }
     }
 

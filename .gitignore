@@ -10,3 +10,5 @@ out/
 /submission/
 /wrangler.jsonc
 /docs/arena.md
+
+/hs_err_pid*.log
