@@ -1,0 +1,18 @@
+{
+  "name": "sighted",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": { "WRITES_PAUSED": "true" },
+  "rules": [{ "type": "Text", "globs": ["**/places.csv"], "fallthrough": true }],
+  "durable_objects": { "bindings": [{ "name": "FEED", "class_name": "Sightings" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sightings"] }],
+  "ratelimits": [
+    { "name": "WRITES", "namespace_id": "49811241", "simple": { "limit": 12, "period": 60 } },
+    { "name": "READS", "namespace_id": "49811242", "simple": { "limit": 120, "period": 60 } },
+    { "name": "CONNECTS", "namespace_id": "49811243", "simple": { "limit": 20, "period": 60 } }
+  ]
+}

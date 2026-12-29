@@ -18,6 +18,9 @@ public final class ChatAlerts
     private final Consumer<String> output;
     private final BiConsumer<Sighting, Integer> incoming;
     private Set<String> previous;
+    private long window;
+    private int shown;
+    private boolean summarized;
     private final Map<String, Long> posted = new HashMap<>();
 
     ChatAlerts(Consumer<String> output, BiConsumer<Sighting, Integer> incoming)
@@ -43,6 +46,9 @@ public final class ChatAlerts
     void reset()
     {
         previous = null;
+        window = 0;
+        shown = 0;
+        summarized = false;
         posted.clear();
     }
 
@@ -62,21 +68,36 @@ public final class ChatAlerts
         Set<String> current = new HashSet<>();
         long now = System.nanoTime();
         posted.values().removeIf(until -> now - until >= 0);
+        if (window == 0 || now - window >= TimeUnit.SECONDS.toNanos(10))
+        {
+            window = now;
+            shown = 0;
+            summarized = false;
+        }
         int hits = 0;
+        int muted = 0;
         Sighting first = null;
         for (Sighting row : rows)
         {
             if (row.ageMs >= row.lifetime()) continue;
             String key = key(row);
-            if (!current.add(key) || previous == null || previous.contains(key) || posted.containsKey(key)) continue;
+            String identifier = row.id == null ? key : row.id;
+            if (!current.add(identifier) || previous == null || previous.contains(identifier) || posted.containsKey(key)) continue;
             if (mode == Mode.MY_WORLD && row.world != world) continue;
             if (mode == Mode.RARE_ONLY && row.kind.contains(":")) continue;
+            if (shown >= 3) { muted++; continue; }
+            shown++;
             if (first == null) first = row;
-            if (++hits <= 3) output.accept(describe(row) + " · " + row.ageMs / 1000 + "s ago");
+            hits++;
+            output.accept(describe(row) + " · " + row.ageMs / 1000 + "s ago");
         }
-        if (hits > 3) output.accept((hits - 3) + " more reports in Sighted.");
-        if (first != null) incoming.accept(first, hits - 1);
+        if (muted > 0 && !summarized)
+        {
+            summarized = true;
+            output.accept(muted + " more reports in Sighted. Open the panel for updates.");
+        }
+        if (first != null) incoming.accept(first, hits + muted - 1);
         previous = current;
-        posted.keySet().removeAll(current);
+        for (Sighting row : rows) posted.remove(key(row));
     }
 }

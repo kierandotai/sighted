@@ -9,6 +9,9 @@ import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.RenderingHints;
 import java.awt.event.HierarchyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import javax.swing.JPopupMenu;
 import java.awt.image.BufferedImage;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
@@ -44,15 +47,19 @@ final class SitedPanel extends PluginPanel
     private final JToggleButton local = new JToggleButton("My world");
     private final JLabel status = new JLabel();
     private final JLabel sourceLabel = new JLabel();
+    private final JLabel flagHint = new JLabel("Unverified · Right-click to flag");
     private final Board board = new Board();
     private final JPanel top = new JPanel(new BorderLayout(0, 10));
     private PetCard card;
     private final Timer clock = new Timer(1000, e -> tick());
     private Feed feed;
-    private boolean pending;
+    private Delivery delivery;
+    private long sequence;
+    private long lastManual;
+    private long nextShare;
+    private long nextFlag;
     private boolean requested;
     private boolean offline;
-    private long nextRead;
     private long sampled;
     private long messageUntil;
     private String message;
@@ -110,7 +117,17 @@ final class SitedPanel extends PluginPanel
         top.add(status, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
         board.setOpaque(false);
+        board.setToolTipText("Right-click a report to flag it as misleading.");
+        board.addMouseListener(new MouseAdapter()
+        {
+            @Override public void mousePressed(MouseEvent event) { flagMenu(event); }
+            @Override public void mouseReleased(MouseEvent event) { flagMenu(event); }
+        });
         add(board, BorderLayout.CENTER);
+        flagHint.setFont(SMALL.deriveFont(11f));
+        flagHint.setForeground(MUTED);
+        flagHint.setVisible(false);
+        add(flagHint, BorderLayout.SOUTH);
         addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) visibility();
         });
@@ -128,8 +145,10 @@ final class SitedPanel extends PluginPanel
         this.mode = mode;
         alerts.reset();
         feed = next;
-        pending = offline = requested = false;
-        nextRead = 0;
+        if (delivery != null) delivery.stop();
+        delivery = next == null ? null : new Delivery(next, this::receive);
+        sequence++;
+        offline = requested = false;
         rows = null;
         message = null;
         status.setText(disabled);
@@ -144,11 +163,18 @@ final class SitedPanel extends PluginPanel
         if ((isShowing() && card == null && (feed != null || rows != null)) ||
             (feed != null && mode != ChatAlerts.Mode.OFF))
         {
-            if (!clock.isRunning()) nextRead = 0;
             clock.start();
             tick();
         }
-        else clock.stop();
+        else
+        {
+            clock.stop();
+            if (delivery != null)
+            {
+                if (requested) delivery.tick(now(), false, true);
+                else delivery.stop();
+            }
+        }
     }
 
     void share(Sighting report)
@@ -159,6 +185,12 @@ final class SitedPanel extends PluginPanel
             notice("Target changed. Nothing sent.");
             return;
         }
+        if (now() < nextShare)
+        {
+            notice("Wait a few seconds before sharing again.");
+            return;
+        }
+        nextShare = now() + 4000;
         alerts.posted(report);
         message = "Sharing " + report.title() + "…";
         messageUntil = now() + 6000;
@@ -167,15 +199,16 @@ final class SitedPanel extends PluginPanel
             if (code == null) notice("Couldn’t confirm the share.");
             else if (code == 201)
             {
-                alerts.posted(report);
                 chat.accept("Shared · " + ChatAlerts.describe(report));
                 message = "Shared " + report.title() + " · W" + report.world;
                 messageUntil = now() + 6000;
             }
             else if (code == 200) notice("Already shared · W" + report.world);
+            else if (code == 422) notice("World or loot does not qualify.");
+            else if (code == 503) notice("Sharing temporarily paused.");
             else if (code == 429) notice("Too many reports. Try later.");
             else notice("Server declined the report.");
-            if (code != null && (code == 201 || code == 200)) nextRead = 0;
+            if (code != null && (code == 201 || code == 200) && !delivery.streaming()) delivery.tick(now(), watching(), true);
             tick();
         });
     }
@@ -188,43 +221,73 @@ final class SitedPanel extends PluginPanel
         update();
     }
 
-    private static long now() { return TimeUnit.NANOSECONDS.toMillis(System.nanoTime()); }
+    static long now() { return TimeUnit.NANOSECONDS.toMillis(System.nanoTime()); }
+
+    private boolean watching()
+    {
+        return world.getAsInt() > 0 && (mode != ChatAlerts.Mode.OFF || (card == null && isShowing()));
+    }
 
     private void tick()
     {
-        long start = now();
-        boolean background = mode != ChatAlerts.Mode.OFF && world.getAsInt() > 0;
-        if (!background) alerts.reset();
-        if (feed != null && (requested || background || (card == null && isShowing())) && !pending && start >= nextRead)
-        {
-            pending = true;
-            nextRead = start + 5000;
-            Feed source = feed;
-            source.read(result -> {
-                boolean disconnected = !offline && result == null;
-                offline = result == null;
-                if (offline)
-                {
-                    alerts.reset();
-                    if (requested || (disconnected && background)) chat.accept("Feed offline. Check Feed server in Sighted settings.");
-                    requested = false;
-                    pending = false;
-                    nextRead = now() + 10000;
-                }
-                else resolve.accept(result, named -> {
-                    if (source != feed) return;
-                    pending = false;
-                    long received = now();
-                    for (Sighting row : named) row.ageMs += received - start;
-                    alerts.accept(named, world.getAsInt(), mode);
-                    display(named, received);
-                    if (requested) showRecent();
-                    requested = false;
-                });
-                update();
-            });
-        }
+        if (mode == ChatAlerts.Mode.OFF || world.getAsInt() <= 0) alerts.reset();
+        if (delivery != null) delivery.tick(now(), watching(), requested);
         update();
+    }
+
+    private void receive(Sighting[] result)
+    {
+        long ticket = ++sequence;
+        if (result == null)
+        {
+            alerts.reset();
+            if (requested || (!offline && mode != ChatAlerts.Mode.OFF && world.getAsInt() > 0))
+                chat.accept("Feed offline. Check Feed server in Sighted settings.");
+            offline = true;
+            requested = false;
+            update();
+            return;
+        }
+        long start = now();
+        resolve.accept(result, named -> {
+            if (ticket != sequence) return;
+            offline = false;
+            long received = now();
+            for (Sighting row : named) row.ageMs += received - start;
+            alerts.accept(named, world.getAsInt(), mode);
+            display(named, received);
+            if (requested) showRecent();
+            requested = false;
+        });
+    }
+
+    private void flagMenu(MouseEvent event)
+    {
+        if (!event.isPopupTrigger() || feed == null || !feed.live() || rows == null) return;
+        Feed source = feed;
+        long elapsed = now() - sampled;
+        int index = event.getY() / ROW_HEIGHT;
+        for (Sighting row : rows)
+        {
+            if (row.ageMs + elapsed >= row.lifetime() || !matchesFilter(row)) continue;
+            if (index-- != 0) continue;
+            if (row.id == null) return;
+            JPopupMenu menu = new JPopupMenu();
+            menu.add("Flag misleading report · W" + row.world).addActionListener(click -> {
+                if (source != feed) return;
+                if (now() < nextFlag) { notice("Wait before flagging again."); return; }
+                nextFlag = now() + 4000;
+                source.flag(row.id, code -> {
+                    if (code == null) notice("Couldn’t confirm the flag.");
+                    else if (code == 200 || code == 202) notice("Flag received. Thanks.");
+                    else if (code == 403) notice("Cannot flag from the reporting network.");
+                    else if (code == 404) notice("Report no longer active.");
+                    else notice("Flag unavailable. Try later.");
+                });
+            });
+            menu.show(board, event.getX(), event.getY());
+            return;
+        }
     }
 
     void display(Sighting[] data, long start)
@@ -237,10 +300,11 @@ final class SitedPanel extends PluginPanel
     void recent()
     {
         if (feed == null) { chat.accept("Enable Community feed in Sighted settings."); return; }
-        if (rows == null || offline || now() - sampled >= 5000 || nextRead == 0)
+        if (rows == null || offline || (!delivery.streaming() && now() - sampled >= 5000))
         {
+            if (requested || (lastManual != 0 && now() - lastManual < 5000)) return;
+            lastManual = now();
             requested = true;
-            nextRead = 0;
             tick();
             return;
         }
@@ -257,13 +321,14 @@ final class SitedPanel extends PluginPanel
             chat.accept(ChatAlerts.describe(row) + " · " + (row.ageMs + elapsed) / 1000 + "s ago");
             if (++shown == 3) break;
         }
-        if (shown == 0) chat.accept("Nothing recent. Try Test sighting on a tree for a private sample.");
+        if (shown == 0) chat.accept("Nothing recent. Type ::sighted for a private preview.");
     }
 
     void showPet(PetInfo info)
     {
         if (card != null) remove(card);
         card = new PetCard(info, this::hidePet);
+        flagHint.setVisible(false);
         remove(board);
         remove(top);
         add(card, BorderLayout.CENTER);
@@ -296,8 +361,8 @@ final class SitedPanel extends PluginPanel
 
     private void update()
     {
-        sourceLabel.setText(feed == null ? "" : offline ? "Offline" : rows == null ? "Connecting" :
-            feed.live() ? "Live" : "Custom");
+        sourceLabel.setText(feed == null ? "" : world.getAsInt() <= 0 ? "Paused" : offline ? "Offline" : rows == null ? "Connecting" :
+            feed.live() ? delivery.streaming() ? "Live" : "Polling" : "Custom");
         sourceLabel.setForeground(offline ? GOLD : rows == null ? MUTED : MINT);
         long elapsed = now() - sampled;
         int count = 0;
@@ -314,10 +379,12 @@ final class SitedPanel extends PluginPanel
             if (rows != null && local.isSelected())
                 label = count + " here  ·  " + hidden + (hidden == 1 ? " on another world" : " on other worlds");
             if (offline) label = rows == null ? "Feed offline · Retrying" : "Offline · Updated " + age(elapsed) + " ago";
+            if (world.getAsInt() <= 0 && feed != null) label = "Sign in to receive sightings.";
             boolean notice = message != null && now() < messageUntil;
             status.setText(notice ? message : label);
             status.setForeground(notice || offline ? GOLD : MUTED);
         }
+        flagHint.setVisible(card == null && count > 0 && feed != null && feed.live());
         int h = Math.max(75, count * ROW_HEIGHT);
         if (board.getPreferredSize().height != h)
         {

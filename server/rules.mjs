@@ -2,6 +2,7 @@ const directions = new Set(['near', 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'])
 const kinds = new Set(['dragon', 'lucky', 'ninja', 'star'])
 
 function validTarget(r) {
+  if (Object.keys(r).some(key => !/^[a-zA-Z]+$/.test(key))) return false
   const keys = Object.keys(r).sort().join()
   if (kinds.has(r.kind)) return keys === 'area,dir,kind,tier,world' &&
     (r.kind === 'star' ? r.tier >= 1 && r.tier <= 9 : r.tier === 0)
@@ -9,7 +10,7 @@ function validTarget(r) {
   const item = /^item:([1-9][0-9]{0,4})$/.exec(r.kind)
   return item && Number(item[1]) < 40000 && r.tier === 0 &&
     Number.isInteger(r.quantity) && r.quantity > 0 && r.quantity <= 2147483647 &&
-    Number.isSafeInteger(r.value) && r.value >= 10000 && (item[1] !== '995' || r.value === r.quantity) &&
+    Number.isSafeInteger(r.value) && r.value >= 10000 && r.value <= 2147483647 && (item[1] !== '995' || r.value === r.quantity) &&
     Number.isInteger(r.ttlMs) && r.ttlMs >= 10000 && r.ttlMs <= 45000
 }
 

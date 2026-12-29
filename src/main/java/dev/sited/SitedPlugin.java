@@ -55,12 +55,24 @@ public final class SitedPlugin extends Plugin
     @Override
     protected void startUp()
     {
+        // Never carry consent from the playtest to a new third-party origin.
+        if (settings.getConfiguration("sited", "releaseOrigin") == null)
+        {
+            String saved = settings.getConfiguration("sited", "server");
+            if (saved == null || SitedConfig.PLAYTEST.equals(saved.trim()))
+            {
+                if (config.enabled()) settings.setConfiguration("sited", "enabled", false);
+                if (saved != null) settings.unsetConfiguration("sited", "server");
+            }
+            settings.setConfiguration("sited", "releaseOrigin", true);
+        }
         panel = new SitedPanel(() -> world, (rows, done) -> clientThread.invokeLater(() -> {
             Sighting[] named = Arrays.stream(rows).filter(row -> row.resolve(client, prices)).toArray(Sighting[]::new);
             SwingUtilities.invokeLater(() -> done.accept(named));
         }), this::chat, (row, extra) -> {
             if (world > 0) banner.show(row, extra, false, config.banner());
         });
+        if (client.getGameState() == GameState.LOGGED_IN) world = client.getWorld();
         overlays.add(banner);
         navigation = NavigationButton.builder().tooltip("Sighted").icon(SitedPanel.icon()).panel(panel).build();
         toolbar.addNavigation(navigation);
@@ -87,7 +99,7 @@ public final class SitedPlugin extends Plugin
     @Subscribe
     public void onConfigChanged(ConfigChanged event)
     {
-        if (!"sited".equals(event.getGroup())) return;
+        if (panel == null || !"sited".equals(event.getGroup())) return;
         if ("banner".equals(event.getKey())) banner.clear();
         else SwingUtilities.invokeLater(this::configure);
     }
@@ -124,6 +136,7 @@ public final class SitedPlugin extends Plugin
         }
         int here = client.getWorld();
         chat(SitedConfig.WARNING);
+        chat("Sighted uses temporary network hashes for rate limits and flags. Right-click a feed entry to flag it.");
         chat("Shares publish target, world, approximate location and tier. Loot includes quantity, value and time left.");
         chatbox.openTextMenuInput("Join Sighted? Public reports. Server sees your IP.")
             .option(sharing ? "Enable live feed and share this sighting" : "Enable live feed", () -> {
@@ -180,7 +193,7 @@ public final class SitedPlugin extends Plugin
     @Subscribe
     public void onGameTick(net.runelite.api.events.GameTick tick)
     {
-        world = client.getWorld();
+        world = client.getGameState() == GameState.LOGGED_IN ? client.getWorld() : 0;
     }
 
     @Subscribe
@@ -195,10 +208,23 @@ public final class SitedPlugin extends Plugin
             if (!current.isShowing()) toolbar.openPanel(navigation);
         })).addEntries(event);
         Feed destination = feed;
-        new SightingMenu(client, next -> {
+        new SightingMenu(client, (initial, next) -> {
             if (panel != current || feed != destination) return;
-            if (destination == null) join(current, next, true);
-            else next.run();
+            if (destination == null)
+            {
+                join(current, next, true);
+                return;
+            }
+            if (chatbox.getCurrentInput() != null)
+            {
+                chat("Close the current chat prompt and try again.");
+                return;
+            }
+            chatbox.openTextMenuInput("Share publicly on W" + initial.world + "?")
+                .option("Share " + initial.title() + " · " + initial.location(), () -> {
+                    if (panel == current && feed == destination) next.run();
+                })
+                .option("Cancel", () -> {}).build();
         }, report -> SwingUtilities.invokeLater(() -> {
             if (panel != current) return;
             if (feed == null || (destination == null ? !SitedConfig.LIVE.equals(connectedOrigin) : feed != destination))
@@ -207,6 +233,6 @@ public final class SitedPlugin extends Plugin
                 return;
             }
             current.share(report);
-        }), this::chat, prices).addEntries(event);
+        }), prices).addEntries(event);
     }
 }

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const out = resolve(root, 'build/testers/Sighted')
-const origin = 'https://sited-test-1dd011e640.kieran-ai.workers.dev'
+const origin = 'https://sighted.kieran-ai.workers.dev'
 mkdirSync(out, { recursive: true })
 for (const path of [
   'LICENSE', 'gradlew', 'gradlew.bat', 'gradle/wrapper', 'settings.gradle', 'runelite-plugin.properties',
@@ -23,18 +23,20 @@ To report in RuneLite
    The Gradle wrapper downloads the build tools and RuneLite dependencies.
 4. In the developer client use the Jagex Accounts sidebar to sign in yourself.
    https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts
-5. Type ::sighted for a private preview of the flying alert, or choose Test sighting on a tree
-   for a private chat sample. Neither posts a public report.
+5. Type ::sighted for a private preview of the flying alert. This never posts a report.
 6. Type ::sightedfeed in game and choose Enable live feed. You can also join on first share.
-   The feed address is preconfigured. No browser setup is needed.
+   Rejoin once if you used the old playtest service. No browser setup is needed.
 7. Right-click a dragon, lucky or ninja impling, crashed star or public loot stack worth
-   at least 10,000 gp and choose Share sighting. Friends can use ::sightedfeed from any world.
+   at least 10,000 gp and choose Share sighting. Confirm the public report in game.
+   Friends can use ::sightedfeed from any world. Right-click a report to flag it as misleading.
    Select All worlds in the Sighted sidebar to see other worlds. Chat filters are separate.
    The Sighting banner setting lets you choose Animated, Static or Off for incoming chat alerts.
 8. Right-click a pet and choose Pet info to see its name, how to obtain it and the drop odds.
    This works offline. Open OSRS Wiki opens the pet entry in your browser.
 
-The feed is public. The server sees your IP. Reports reveal a world, target and approximate
+The feed is public and unverified. Never bring valuables based on a report.
+The server sees your IP. Temporary network hashes limit abuse and duplicate flags.
+Flags send only the report ID. Reports reveal a world, target and approximate
 location. Reports expire after 90 seconds for implings, five minutes for stars and at most
 45 seconds for loot. Turn off Community feed to disconnect from ${origin}.
 `)

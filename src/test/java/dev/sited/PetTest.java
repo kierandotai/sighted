@@ -33,7 +33,8 @@ public class PetTest
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             SitedPanel panel = new SitedPanel(() -> 330);
             panel.showPet(pet);
-            PetCard card = (PetCard) panel.getComponent(0);
+            PetCard card = java.util.Arrays.stream(panel.getComponents())
+                .filter(PetCard.class::isInstance).map(PetCard.class::cast).findFirst().orElseThrow();
             String text = visibleText(card);
             assertTrue(text.contains("Kraken"));
             assertTrue(text.contains("Slayer task"));

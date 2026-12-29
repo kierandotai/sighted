@@ -67,4 +67,15 @@ public class ChatAlertsTest
         assertTrue(lines.get(3).startsWith("2 more"));
         assertEquals(List.of("dragon/330/4"), banners);
     }
+
+    @Test
+    public void separatePushesCannotFloodChatOrBanners()
+    {
+        alerts.accept(new Sighting[0], 420, ChatAlerts.Mode.ALL_WORLDS);
+        for (int world = 301; world < 320; world++)
+            alerts.accept(new Sighting[]{row("dragon", world)}, 420, ChatAlerts.Mode.ALL_WORLDS);
+        assertEquals(4, lines.size());
+        assertEquals(3, banners.size());
+        assertTrue(lines.get(3).contains("Open the panel"));
+    }
 }

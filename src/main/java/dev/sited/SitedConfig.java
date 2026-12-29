@@ -7,11 +7,12 @@ import net.runelite.client.config.ConfigItem;
 @ConfigGroup("sited")
 public interface SitedConfig extends Config
 {
-    String LIVE = "https://sited-test-1dd011e640.kieran-ai.workers.dev";
+    String LIVE = "https://sighted.kieran-ai.workers.dev";
+    String PLAYTEST = "https://sited-test-1dd011e640.kieran-ai.workers.dev";
     String WARNING = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers";
     @ConfigItem(
         keyName = "enabled", name = "Community feed", position = 0,
-        description = "Reads public reports. Manual shares publish target, world, approximate area, direction and tier. Loot includes quantity, estimated value and time left.",
+        description = "Receives public reports. Flags send a report ID. Network hashes limit abuse. Manual shares publish target, world, approximate area, direction and tier. Loot includes quantity, estimated value and time left.",
         warning = WARNING
     )
     default boolean enabled() { return false; }

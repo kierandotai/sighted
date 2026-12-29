@@ -15,9 +15,11 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
 
 // Owned by the Swing thread. Discard callbacks after opt-out, server changes or shutdown.
-final class Feed
+final class Feed implements Delivery.Source
 {
     private static final MediaType JSON = MediaType.get("application/json");
     private final Set<Call> active = new HashSet<>();
@@ -26,6 +28,7 @@ final class Feed
     private final HttpUrl url;
     private final boolean live;
     private boolean confirmed;
+    private WebSocket socket;
 
     Feed(OkHttpClient base, Gson gson, String origin)
     {
@@ -39,20 +42,17 @@ final class Feed
         this.url = server.resolve("/v1/sightings");
         this.live = server.equals(HttpUrl.parse(SitedConfig.LIVE));
         this.http = base.newBuilder().retryOnConnectionFailure(false).followRedirects(false)
-            .callTimeout(5, TimeUnit.SECONDS).build();
+            .pingInterval(30, TimeUnit.SECONDS).callTimeout(5, TimeUnit.SECONDS).build();
         this.gson = gson;
     }
 
-    boolean live() { return live; }
+    public boolean live() { return live; }
 
-    void read(Consumer<Sighting[]> done)
+    public void read(Consumer<Sighting[]> done)
     {
         execute(new Request.Builder().url(url).header("Cache-Control", "no-cache").build(), response -> {
             if (response.code() != 200 || response.body().source().request(32769)) return null;
-            Sighting[] rows = gson.fromJson(response.body().string(), Sighting[].class);
-            if (rows == null || rows.length > 100) return null;
-            for (Sighting row : rows) if (row == null || !row.valid()) return null;
-            return rows;
+            return decode(response.body().string());
         }, rows -> {
             if (rows != null && !confirmed)
             {
@@ -62,6 +62,64 @@ final class Feed
             }
             done.accept(rows);
         });
+    }
+
+    private Sighting[] decode(String text)
+    {
+        if (text == null || text.length() > 32768) return null;
+        try
+        {
+            Sighting[] rows = gson.fromJson(text, Sighting[].class);
+            if (rows == null || rows.length > 100) return null;
+            for (Sighting row : rows) if (row == null || !row.valid()) return null;
+            return rows;
+        }
+        catch (RuntimeException invalid) { return null; }
+    }
+
+    public void listen(Consumer<Sighting[]> receive, Runnable lost)
+    {
+        stop();
+        Request request = new Request.Builder().url(url.resolve("/v1/live")).build();
+        socket = http.newWebSocket(request, new WebSocketListener()
+        {
+            @Override
+            public void onMessage(WebSocket source, String text)
+            {
+                Sighting[] rows = decode(text);
+                if (rows == null) { failed(source); return; }
+                SwingUtilities.invokeLater(() -> {
+                    if (socket == source) receive.accept(rows);
+                });
+            }
+
+            @Override public void onMessage(WebSocket source, okio.ByteString data) { failed(source); }
+            @Override public void onClosing(WebSocket source, int code, String reason) { failed(source); }
+            @Override public void onClosed(WebSocket source, int code, String reason) { failed(source); }
+            @Override public void onFailure(WebSocket source, Throwable error, Response response) { failed(source); }
+
+            private void failed(WebSocket source)
+            {
+                SwingUtilities.invokeLater(() -> {
+                    if (socket != source) return;
+                    stop();
+                    lost.run();
+                });
+            }
+        });
+    }
+
+    public void stop()
+    {
+        WebSocket previous = socket;
+        socket = null;
+        if (previous != null) previous.cancel();
+    }
+
+    void flag(String id, Consumer<Integer> done)
+    {
+        RequestBody body = RequestBody.create(JSON, gson.toJson(java.util.Map.of("id", id)));
+        execute(new Request.Builder().url(url.resolve("/v1/flags")).post(body).build(), Response::code, done);
     }
 
     void share(Sighting row, Consumer<Integer> done)
@@ -105,6 +163,7 @@ final class Feed
 
     void close()
     {
+        stop();
         for (Call call : active) call.cancel();
         active.clear();
     }

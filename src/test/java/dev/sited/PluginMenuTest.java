@@ -7,7 +7,6 @@ import net.runelite.api.GameState;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
-import net.runelite.api.ObjectComposition;
 import net.runelite.api.Scene;
 import net.runelite.api.Tile;
 import net.runelite.api.WorldType;
@@ -24,7 +23,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import java.util.EnumSet;
-import java.util.function.Consumer;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -37,6 +35,7 @@ public class PluginMenuTest
     @Mock private net.runelite.client.ui.overlay.OverlayManager overlays;
     @Mock private ChatMessageManager chat;
     @Mock private SitedConfig config;
+    @Mock private net.runelite.client.config.ConfigManager settings;
     @InjectMocks private SitedPlugin plugin;
 
     @Test
@@ -67,8 +66,7 @@ public class PluginMenuTest
         WorldView view = mock(WorldView.class);
         Scene scene = mock(Scene.class);
         Tile tile = mock(Tile.class);
-        GameObject tree = mock(GameObject.class);
-        ObjectComposition def = mock(ObjectComposition.class);
+        GameObject star = mock(GameObject.class);
         Menu menu = mock(Menu.class);
         MenuEntry entry = mock(MenuEntry.class);
         MenuEntry added = mock(MenuEntry.class, RETURNS_SELF);
@@ -83,32 +81,42 @@ public class PluginMenuTest
         when(menu.getMenuEntries()).thenReturn(event.getMenuEntries());
         when(menu.createMenuEntry(1)).thenReturn(added);
         when(entry.getType()).thenReturn(MenuAction.GAME_OBJECT_FIRST_OPTION);
-        when(entry.getIdentifier()).thenReturn(ObjectID.TREE);
+        when(entry.getIdentifier()).thenReturn(ObjectID.STAR_SIZE_SIX_STAR);
         when(view.isTopLevel()).thenReturn(true);
         when(view.getScene()).thenReturn(scene);
         when(scene.getTiles()).thenReturn(new Tile[][][]{{{tile}}});
-        when(tile.getGameObjects()).thenReturn(new GameObject[]{tree});
-        when(tree.getId()).thenReturn(ObjectID.TREE);
-        when(client.getObjectDefinition(ObjectID.TREE)).thenReturn(def);
-        when(def.getName()).thenReturn("Tree");
+        when(tile.getGameObjects()).thenReturn(new GameObject[]{star});
+        when(star.getId()).thenReturn(ObjectID.STAR_SIZE_SIX_STAR);
+        when(star.getWorldLocation()).thenReturn(new net.runelite.api.coords.WorldPoint(3093, 3244, 0));
 
         SwingUtilities.invokeAndWait(plugin::startUp);
         verify(overlays).add(any(SightingOverlay.class));
         try
         {
             plugin.onMenuOpened(event);
-            verify(added).setOption("Test sighting");
-            ArgumentCaptor<Consumer<MenuEntry>> action = ArgumentCaptor.forClass(Consumer.class);
-            verify(added).onClick(action.capture());
-            action.getValue().accept(added);
-            ArgumentCaptor<QueuedMessage> line = ArgumentCaptor.forClass(QueuedMessage.class);
-            verify(chat).queue(line.capture());
-            assertEquals("[Sighted] [Test only] W420 · Tree · Nothing posted.", line.getValue().getValue());
+            verify(added).setOption("Share sighting");
+            verifyNoInteractions(chat);
+            verify(config, never()).server();
         }
         finally
         {
             SwingUtilities.invokeAndWait(plugin::shutDown);
             verify(overlays).remove(any(SightingOverlay.class));
         }
+    }
+
+    @Test
+    public void playtestConsentDoesNotConnectToReleaseServer() throws Exception
+    {
+        when(settings.getConfiguration("sited", "server")).thenReturn(SitedConfig.PLAYTEST);
+        when(config.enabled()).thenReturn(true, false);
+        SwingUtilities.invokeAndWait(plugin::startUp);
+        try
+        {
+            verify(settings).setConfiguration("sited", "enabled", false);
+            verify(settings).unsetConfiguration("sited", "server");
+            verify(config, never()).server();
+        }
+        finally { SwingUtilities.invokeAndWait(plugin::shutDown); }
     }
 }

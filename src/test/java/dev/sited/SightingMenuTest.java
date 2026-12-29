@@ -13,7 +13,6 @@ import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
 import net.runelite.api.ItemComposition;
-import net.runelite.api.ObjectComposition;
 import net.runelite.api.TileItem;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.Scene;
@@ -139,7 +138,7 @@ public class SightingMenuTest
     public void firstShareRequiresConfirmationAndChecksAgain()
     {
         List<Runnable> prompts = new ArrayList<>();
-        new SightingMenu(client, prompts::add, clicks::add, ignored -> fail(), null).addEntries(event);
+        new SightingMenu(client, (row, confirm) -> prompts.add(confirm), clicks::add, null).addEntries(event);
         verify(added).setOption("Share sighting");
         ArgumentCaptor<Consumer<MenuEntry>> action = ArgumentCaptor.forClass(Consumer.class);
         verify(added).onClick(action.capture());
@@ -154,23 +153,11 @@ public class SightingMenuTest
     }
 
     @Test
-    public void treePracticeNeverConnectsOrPosts()
+    public void treesHaveNoReleaseMenu()
     {
-        Tile tile = target(MenuAction.EXAMINE_OBJECT, ObjectID.TREE);
-        GameObject object = mock(GameObject.class);
-        when(tile.getGameObjects()).thenReturn(new GameObject[]{object});
-        when(object.getId()).thenReturn(ObjectID.TREE);
-        ObjectComposition tree = mock(ObjectComposition.class);
-        when(tree.getName()).thenReturn("Tree");
-        when(client.getObjectDefinition(ObjectID.TREE)).thenReturn(tree);
-        List<String> chat = new ArrayList<>();
-        new SightingMenu(client, ignored -> fail(), ignored -> fail(), chat::add, null).addEntries(event);
-        verify(added).setOption("Test sighting");
-        verify(added, never()).setOption("Share sighting");
-        ArgumentCaptor<Consumer<MenuEntry>> action = ArgumentCaptor.forClass(Consumer.class);
-        verify(added).onClick(action.capture());
-        action.getValue().accept(added);
-        assertTrue(chat.get(0).contains("Nothing posted"));
+        target(MenuAction.EXAMINE_OBJECT, ObjectID.TREE);
+        sharing.addEntries(event);
+        verifyNoInteractions(menu);
     }
 
     @Test

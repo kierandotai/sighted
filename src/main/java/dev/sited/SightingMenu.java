@@ -2,6 +2,7 @@ package dev.sited;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.runelite.api.Client;
@@ -11,36 +12,32 @@ import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
 import net.runelite.client.game.ItemManager;
-import net.runelite.api.ObjectComposition;
 import net.runelite.api.Tile;
 import net.runelite.api.TileItem;
 import net.runelite.api.TileObject;
 import net.runelite.api.WorldType;
 import net.runelite.api.WorldView;
 import net.runelite.api.events.MenuOpened;
-import net.runelite.client.util.Text;
 import net.runelite.api.gameval.VarbitID;
 
 final class SightingMenu
 {
-    private final Consumer<String> practice;
     private final ItemManager prices;
     private final Client client;
     private final Consumer<Sighting> share;
-    private final Consumer<Runnable> authorize;
+    private final BiConsumer<Sighting, Runnable> authorize;
 
     SightingMenu(Client client, Consumer<Sighting> share)
     {
-        this(client, Runnable::run, share, ignored -> {}, null);
+        this(client, (row, send) -> send.run(), share, null);
     }
 
-    SightingMenu(Client client, Consumer<Runnable> authorize, Consumer<Sighting> share,
-        Consumer<String> practice, ItemManager prices)
+    SightingMenu(Client client, BiConsumer<Sighting, Runnable> authorize, Consumer<Sighting> share,
+        ItemManager prices)
     {
         this.client = client;
         this.authorize = authorize;
         this.share = share;
-        this.practice = practice;
         this.prices = prices;
     }
 
@@ -85,26 +82,11 @@ final class SightingMenu
             {
                 int id = entry.getIdentifier();
                 int x = entry.getParam0(), y = entry.getParam1();
+                if (!Sighting.isStar(id)) continue;
                 TileObject target = objectAt(tileAt(view, x, y), id);
                 if (target == null || !offered.add(target)) continue;
-                if (Sighting.isStar(id))
-                {
-                    offer(view, here, () -> objectAt(tileAt(view, x, y), id) == target
-                        ? Sighting.locate(false, id, here, target.getWorldLocation()) : null);
-                    continue;
-                }
-                ObjectComposition definition = client.getObjectDefinition(id);
-                if (definition == null) continue;
-                if (definition.getImpostorIds() != null) definition = definition.getImpostor();
-                if (definition == null || definition.getName() == null) continue;
-                String name = Text.removeTags(definition.getName());
-                if (name.matches("(?i)(.* )?(tree|trees|oak|willow|maple|yew|redwood)") &&
-                    client.getMenu().getMenuEntries().length < 499)
-                {
-                    client.getMenu().createMenuEntry(1).setType(MenuAction.RUNELITE_LOW_PRIORITY)
-                        .setOption("Test sighting").setTarget("<col=ffd27a>" + name).onClick(click ->
-                            practice.accept("[Test only] W" + here + " · " + name + " · Nothing posted."));
-                }
+                offer(view, here, () -> objectAt(tileAt(view, x, y), id) == target
+                    ? Sighting.locate(false, id, here, target.getWorldLocation()) : null);
             }
             else if (action == MenuAction.GROUND_ITEM_FIRST_OPTION || action == MenuAction.GROUND_ITEM_SECOND_OPTION ||
                 action == MenuAction.GROUND_ITEM_THIRD_OPTION || action == MenuAction.GROUND_ITEM_FOURTH_OPTION ||
@@ -155,7 +137,7 @@ final class SightingMenu
         int floor = view.getPlane();
         if (client.getMenu().getMenuEntries().length >= 499) return;
         client.getMenu().createMenuEntry(1).setType(MenuAction.RUNELITE_LOW_PRIORITY)
-            .setOption("Share sighting").setTarget("<col=ffd27a>" + initial.title()).onClick(entry -> authorize.accept(() -> {
+            .setOption("Share sighting").setTarget("<col=ffd27a>" + initial.title()).onClick(entry -> authorize.accept(initial, () -> {
                 Sighting report = here == client.getWorld() && view == client.getTopLevelWorldView() && floor == view.getPlane() &&
                     eligible(view) ? resolve.get() : null;
                 share.accept(report != null && initial.kind.equals(report.kind) ? report : null);

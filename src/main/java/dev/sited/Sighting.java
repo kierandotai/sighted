@@ -31,6 +31,7 @@ final class Sighting
     private static final String[] COMPASS = {"E", "NE", "N", "NW", "W", "SW", "S", "SE"};
     private static final Set<String> DIRECTIONS = Set.of(COMPASS);
     private static final Map<String, Landmark> PLACES = new LinkedHashMap<>();
+    private static final Pattern REPORT_ID = Pattern.compile("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}");
     private static final Pattern ITEM = Pattern.compile("item:([1-9][0-9]{0,4})");
     static final long MIN_LOOT_GP = 10000;
     private static final Pattern GRID = Pattern.compile("g([1-9][0-9]{0,2})-([1-9][0-9]{0,2})-[0-3]");
@@ -72,6 +73,7 @@ final class Sighting
     final String area;
     final String dir;
     final int tier;
+    String id; // Opaque report ID supplied by the community service for flags.
     Long ageMs; // Assigned only by the service. Null on outgoing reports.
     Integer quantity;
     Long value;
@@ -181,7 +183,7 @@ final class Sighting
 
     boolean valid()
     {
-        return kind != null && world >= 301 && world <= 999 && area != null &&
+        return (id == null || REPORT_ID.matcher(id).matches()) && kind != null && world >= 301 && world <= 999 && area != null &&
             (PLACES.containsKey(area) || ("near".equals(dir) && gridArea(area))) &&
             dir != null && ("near".equals(dir) || DIRECTIONS.contains(dir)) &&
             validTarget() &&

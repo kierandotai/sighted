@@ -15,7 +15,7 @@ exit /b %errorlevel%
 call gradlew.bat run
 exit /b %errorlevel%
 :verify
-node --test server\feed.test.mjs
+node --test server\feed.test.mjs server\board.test.mjs
 if errorlevel 1 exit /b 1
 node server\verify.mjs
 exit /b %errorlevel%
