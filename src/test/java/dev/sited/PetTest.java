@@ -31,7 +31,7 @@ public class PetTest
     public void cardShowsOnlyEarnedAttempts() throws Exception
     {
         javax.swing.SwingUtilities.invokeAndWait(() -> {
-            PetCard card = new PetCard(pet, () -> {});
+            PetCard card = new PetCard(pet, () -> {}, ignored -> fail());
             assertTrue(visibleText(card).contains("Unknown"));
             assertFalse(visibleText(card).contains("123"));
             assertFalse(visibleText(card).contains("HiScores"));
@@ -52,6 +52,47 @@ public class PetTest
             if (component instanceof javax.swing.JButton) result.append(((javax.swing.JButton) component).getText());
         }
         return result.toString();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void public123Replaces456EvenWhenThePetPanelIsHidden() throws Exception
+    {
+        Client client = mock(Client.class);
+        NPC npc = mock(NPC.class);
+        Player owner = mock(Player.class);
+        when(owner.getName()).thenReturn("Example");
+        when(npc.getId()).thenReturn(NpcID.KRAKEN_PET);
+        when(npc.getInteracting()).thenReturn(owner);
+        WorldView view = mock(WorldView.class);
+        IndexedObjectSet<NPC> npcs = mock(IndexedObjectSet.class);
+        when(npcs.iterator()).thenAnswer(i -> List.of(npc).iterator());
+        doReturn(npcs).when(view).npcs();
+        when(client.getTopLevelWorldView()).thenReturn(view);
+        PetReports reports = new PetReports();
+        ChatMessage event = new ChatMessage();
+        event.setType(ChatMessageType.PUBLICCHAT);
+        event.setName("Example");
+        event.setMessage("pet 456");
+        assertSame(npc, reports.accept(client, event));
+        PetInfo open = new PetInfo(npc.getId(), "Kraken", "Example", npc, reports.count(npc, "Example"), false);
+        assertEquals(456, open.attempts);
+        event.setMessage("pet 123");
+        assertSame(npc, reports.accept(client, event));
+        assertEquals("pet 123", event.getMessage());
+        int updated = reports.count(npc, "Example");
+        assertEquals(123, updated);
+        assertEquals("Kraken · 123 attempts when earned (reported by Example)", open.countMessage(updated));
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            SitedPanel panel = new SitedPanel(() -> 330);
+            panel.showPet(open, ignored -> fail());
+            PetCard card = (PetCard) panel.getComponent(0);
+            assertFalse(card.isShowing());
+            assertTrue(visibleText(card).contains("456 · Owner reported"));
+            panel.report(open, updated);
+            assertTrue(visibleText(card).contains("123 · Owner reported"));
+            assertFalse(visibleText(card).contains("456"));
+        });
     }
 
     @Test

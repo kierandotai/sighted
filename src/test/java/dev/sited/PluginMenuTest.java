@@ -32,6 +32,7 @@ import static org.mockito.Mockito.*;
 public class PluginMenuTest
 {
     @Mock private Client client;
+    @Mock private net.runelite.client.callback.ClientThread clientThread;
     @Mock private ClientToolbar toolbar;
     @Mock private net.runelite.client.ui.overlay.OverlayManager overlays;
     @Mock private ChatMessageManager chat;

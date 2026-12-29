@@ -261,11 +261,11 @@ final class SitedPanel extends PluginPanel
         if (shown == 0) chat.accept("Nothing recent. Try Test sighting on a tree for a private sample.");
     }
 
-    void showPet(PetInfo info)
+    void showPet(PetInfo info, Consumer<PetCard.Action> action)
     {
         if (card != null) remove(card);
         inspected = info;
-        card = new PetCard(info, this::hidePet);
+        card = new PetCard(info, this::hidePet, action);
         remove(board);
         remove(top);
         add(card, BorderLayout.CENTER);
@@ -277,10 +277,10 @@ final class SitedPanel extends PluginPanel
 
     void report(PetInfo info, int count)
     {
-        if (info == inspected && card != null && card.isShowing())
+        if (info == inspected && card != null && !info.own)
         {
             card.showReport(count);
-            if (!info.own) chat.accept(info.name + " · " + count + " attempts when earned (owner reported)");
+            if (card.isShowing()) chat.accept(info.countMessage(count));
         }
     }
 

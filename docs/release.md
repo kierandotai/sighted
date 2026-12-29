@@ -13,6 +13,10 @@ Use the same Sighted playtest package on both machines. Each tester needs JDK 17
 6. Use `::sighted` without the feed. Check the **TEST** badge, animated and static display, and the Off setting. Confirm that your own shares do not trigger a banner.
 7. With one pet following a player, have the owner type `pet 123` in public chat. Check **Pet info** before and after the message. Confirm another player’s reply cannot change it and a new pet starts without that count.
 
+8. Open your follower’s card and save an existing count. Reopen after a hop and confirm it survives. A different character must have a separate record. Check the confirmation before clearing.
+9. With consent from a test party, share once. Check the party chat message and nearby inspector card. Confirm that saving or copying alone sends nothing. Verify that editing a captured record changes its label.
+10. On a supported first drop, compare the count to the game message and verify the saved record. Leave the entry unknown when there is no matching evidence.
+
 ## Before opening the feed to a wider audience
 
 - [ ] Review the manual share menu with RuneLite maintainers, especially loot. Explain that a share posts to Sighted and performs no game action. Keep player and pet identity out of the feed. Preserve the disabled default and make the in-game consent path as explicit as the configuration warning. Review the public data and retention disclosures with testers.

@@ -31,9 +31,10 @@ To report in RuneLite
    at least 10,000 gp and choose Share sighting. Friends can use ::sightedfeed from any world.
    Select All worlds in the Sighted sidebar to see other worlds. Chat filters are separate.
    The Sighting banner setting lets you choose Animated, Static or Off for incoming chat alerts.
-8. Right-click a pet for Pet info. Attempts stay unknown until the owner reports them.
-   With your pet out, type pet 123 in public chat, replacing 123 with your count. Everyone
-   nearby can read it. No ID or plugin is required for the owner to share.
+8. Right-click your follower and select Pet info. Use Enter count to record the number
+   at the drop privately. Sighted can also capture supported new drops from game messages.
+   Share to party sends the saved result to your RuneLite party. Copy for sharing only copies it.
+   Neither option posts to the public sightings feed.
 
 The feed is public. The server sees your IP. Reports reveal a world, target and approximate
 location. Reports expire after 90 seconds for implings, five minutes for stars and at most

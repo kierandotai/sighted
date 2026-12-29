@@ -21,8 +21,9 @@ final class PetInfo
             while ((line = reader.readLine()) != null)
             {
                 String[] fields = line.split("[|]", -1);
-                Guide guide = new Guide(fields[1], fields[2]);
-                for (String id : fields[0].split(","))
+                String[] forms = fields[0].split(",");
+                Guide guide = new Guide(Integer.parseInt(forms[0]), fields[1], fields[2]);
+                for (String id : forms)
                     if (GUIDES.put(Integer.parseInt(id), guide) != null)
                         throw new IllegalArgumentException("Duplicate pet " + id);
             }
@@ -35,11 +36,13 @@ final class PetInfo
 
     static final class Guide
     {
+        final int family;
         final String method;
         final String odds;
 
-        Guide(String method, String odds)
+        Guide(int family, String method, String odds)
         {
+            this.family = family;
             this.method = method;
             this.odds = odds;
         }
@@ -52,8 +55,14 @@ final class PetInfo
     final NPC follower;
     final int attempts;
     final boolean own;
+    final boolean captured;
 
     PetInfo(int id, String name, String owner, NPC follower, int attempts, boolean own)
+    {
+        this(id, name, owner, follower, attempts, own, false);
+    }
+
+    private PetInfo(int id, String name, String owner, NPC follower, int attempts, boolean own, boolean captured)
     {
         this.id = id;
         this.name = name;
@@ -61,8 +70,21 @@ final class PetInfo
         this.own = own;
         this.follower = follower;
         this.attempts = attempts;
-        guide = GUIDES.getOrDefault(id, new Guide("See the pet's Wiki entry.", "Rate unconfirmed"));
+        this.captured = captured;
+        guide = GUIDES.getOrDefault(id, new Guide(id, "See the pet's Wiki entry.", "Rate unconfirmed"));
     }
 
+    PetInfo withRecord(PetRecords.Entry entry)
+    {
+        return new PetInfo(id, name, owner, follower, entry == null ? 0 : entry.count, own, entry != null && entry.captured);
+    }
+
+    String countMessage(int count)
+    {
+        String source = own ? (captured ? "auto-captured" : "entered by you") : "reported by " + owner;
+        return name + " · " + count + " attempts when earned (" + source + ")";
+    }
+
+    static int family(int id) { return known(id) ? GUIDES.get(id).family : id; }
     static boolean known(int id) { return GUIDES.containsKey(id); }
 }

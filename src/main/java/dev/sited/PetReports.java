@@ -16,6 +16,8 @@ final class PetReports
 {
     private static final Pattern REPORT = Pattern.compile(
         "(?i)pet *(?:([0-9]{1,5}) +)?([1-9][0-9]{0,8}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2})");
+    private static final Pattern CARD = Pattern.compile(
+        "(?i)Sighted - ([^<>]{1,60}) - ([0-9,]{1,11}) attempts \\((?:captured|entered)\\)");
     private final Map<NPC, Entry> recent = new IdentityHashMap<>();
 
     private static final class Entry
@@ -36,23 +38,38 @@ final class PetReports
     {
         if (event.getType() != ChatMessageType.PUBLICCHAT || event.getName() == null || event.getMessage() == null)
             return null;
-        Matcher match = REPORT.matcher(event.getMessage().trim());
+        String text = event.getMessage().trim();
+        if (text.regionMatches(true, 0, "Sighted - ", 0, 10)) return shared(client, event.getName(), text);
+        Matcher match = REPORT.matcher(text);
         if (!match.matches()) return null;
-        String speaker = Text.standardize(event.getName());
+        int legacyId = match.group(1) == null ? -1 : Integer.parseInt(match.group(1));
+        return match(client, event.getName(), legacyId, null, PetRecords.parse(match.group(2)));
+    }
+
+    NPC shared(Client client, String name, String message)
+    {
+        if (name == null || message == null || message.length() > 120) return null;
+        Matcher card = CARD.matcher(message);
+        return card.matches() ? match(client, name, -1, card.group(1), PetRecords.parse(card.group(2))) : null;
+    }
+
+    private NPC match(Client client, String name, int legacyId, String pet, int count)
+    {
+        if (count == 0) return null;
+        String speaker = Text.standardize(name);
         WorldView view = client.getTopLevelWorldView();
         if (speaker.isBlank() || view == null) return null;
-        int legacyId = match.group(1) == null ? -1 : Integer.parseInt(match.group(1));
         NPC found = null;
         for (NPC npc : view.npcs())
         {
             if (npc == null || (legacyId != -1 && npc.getId() != legacyId) || !PetMenu.isPet(npc)) continue;
+            if (pet != null && (npc.getName() == null || !pet.equalsIgnoreCase(Text.removeTags(npc.getName())))) continue;
             String owner = PetMenu.owner(client, npc);
             if (owner == null || !speaker.equals(Text.standardize(owner))) continue;
             if (found != null) return null;
             found = npc;
         }
         if (found == null) return null;
-        int count = Integer.parseInt(match.group(2).replace(",", ""));
         recent.put(found, new Entry(found.getId(), speaker, count));
         return found;
     }

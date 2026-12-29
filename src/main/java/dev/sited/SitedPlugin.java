@@ -24,6 +24,8 @@ import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.party.PartyService;
+import net.runelite.client.party.messages.PartyChatMessage;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
@@ -42,6 +44,8 @@ public final class SitedPlugin extends Plugin
     @Inject private SitedConfig config;
     @Inject private ClientToolbar toolbar;
     @Inject private OverlayManager overlays;
+    @Inject private PartyService party;
+    private volatile PetJournal journal;
     private final SightingOverlay banner = new SightingOverlay(this);
     private volatile PetReports petReports = new PetReports();
     @Inject private OkHttpClient http;
@@ -64,6 +68,14 @@ public final class SitedPlugin extends Plugin
             SwingUtilities.invokeLater(() -> done.accept(named));
         }), this::chat, (row, extra) -> {
             if (world > 0) banner.show(row, extra, false, config.banner());
+        });
+        SitedPanel current = panel;
+        journal = new PetJournal(client, settings, chatbox, party, clientThread::invokeLater, this::chat, updated -> {
+            PetInfo before = current.activePet();
+            SwingUtilities.invokeLater(() -> {
+                if (current == panel && before != null && before == current.activePet() && before.follower == updated.follower)
+                    showPet(current, updated);
+            });
         });
         overlays.add(banner);
         navigation = NavigationButton.builder().tooltip("Sighted").icon(SitedPanel.icon()).panel(panel).build();
@@ -178,6 +190,7 @@ public final class SitedPlugin extends Plugin
             world = 0;
             banner.clear();
             petReports.clear();
+            journal.reset();
             SitedPanel current = panel;
             if (current != null) SwingUtilities.invokeLater(current::hidePet);
         }
@@ -190,16 +203,36 @@ public final class SitedPlugin extends Plugin
     }
 
     @Subscribe
+    public void onPartyChatMessage(PartyChatMessage event)
+    {
+        SitedPanel current = panel;
+        if (current == null || event.getValue() == null || !event.getValue().startsWith("Sighted - ")) return;
+        clientThread.invokeLater(() -> {
+            if (current == panel) displayReport(current, journal.receive(event, petReports));
+        });
+    }
+
+    @Subscribe
     public void onChatMessage(ChatMessage event)
     {
         SitedPanel current = panel;
         if (current == null) return;
-        NPC follower = petReports.accept(client, event);
+        if (event.getType() != ChatMessageType.PUBLICCHAT)
+        {
+            journal.message(event);
+            return;
+        }
+        displayReport(current, petReports.accept(client, event));
+    }
+
+    private void displayReport(SitedPanel current, NPC follower)
+    {
         if (follower == null) return;
         if (follower == client.getFollower())
         {
             int ownCount = petReports.count(follower, PetMenu.owner(client, follower));
             if (ownCount > 0) chat("You reported " + ownCount + " attempts when you got your pet.");
+            return;
         }
         PetInfo pet = current.activePet();
         if (pet == null || pet.follower != follower || pet.id != follower.getId()) return;
@@ -211,6 +244,16 @@ public final class SitedPlugin extends Plugin
     public void onGameTick(net.runelite.api.events.GameTick tick)
     {
         world = client.getWorld();
+        SitedPanel current = panel;
+        if (current != null) journal.tick(current.activePet());
+    }
+
+    private void showPet(SitedPanel current, PetInfo info)
+    {
+        current.showPet(info, action -> clientThread.invokeLater(() -> {
+            if (current == panel && current.activePet() == info)
+                journal.act(info, action, () -> current == panel && current.activePet() == info);
+        }));
     }
 
     @Subscribe
@@ -218,13 +261,17 @@ public final class SitedPlugin extends Plugin
     {
         SitedPanel current = panel;
         if (current == null) return;
-        new PetMenu(client, petReports, info -> SwingUtilities.invokeLater(() -> {
+        new PetMenu(client, petReports, selected -> {
             if (panel != current) return;
-            chat(info.name + " · " + info.guide.method + " " + info.guide.odds);
-            if (info.attempts > 0) chat(info.name + " · " + info.attempts + " attempts when earned (owner reported)");
-            current.showPet(info);
-            if (!current.isShowing()) toolbar.openPanel(navigation);
-        })).addEntries(event);
+            PetInfo info = journal.load(selected);
+            SwingUtilities.invokeLater(() -> {
+                if (panel != current) return;
+                chat(info.name + " · " + info.guide.method + " " + info.guide.odds);
+                if (info.attempts > 0) chat(info.countMessage(info.attempts));
+                showPet(current, info);
+                if (!current.isShowing()) toolbar.openPanel(navigation);
+            });
+        }).addEntries(event);
         Feed destination = feed;
         new SightingMenu(client, next -> {
             if (panel != current || feed != destination) return;
